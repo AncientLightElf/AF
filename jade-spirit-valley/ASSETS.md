@@ -7,7 +7,7 @@ Semua aset yang dibutuhkan game sudah ada di `public/assets/`. **Tidak ada yang 
 | Folder | File | Isi | Asal |
 | --- | --- | --- | --- |
 | `models/` | `cultivator.glb` | Karakter berjubah, 20 tulang, klip `idle` `walk` `run` `jump` `fall` `cast` | Data tubuh, jubah, rambut MakeHuman (CC0) lewat paket `ara3d-data`; animasi dibuat oleh `tools/bake/character.ts` |
-| `models/` | `fox.glb` | Fox Spirit: 88 tulang, 36 mesh terpisah (9 ekor, rambut, telinga, pakaian), klip yang sama | Tubuh dewasa MakeHuman (CC0); atasan, celana, rambut, ekor, telinga, sepatu, ornamen, dan animasi dari `tools/bake/fox.ts` |
+| `models/` | `fox.glb` | Fox Spirit: 88 tulang, 37 mesh terpisah (9 ekor, rambut, telinga, pakaian), klip yang sama | Tubuh dewasa MakeHuman (CC0); halter, celana pendek, stocking, rambut, ekor, telinga, ornamen, dan animasi dari `tools/bake/fox.ts` |
 | `models/` | `pines.glb`, `broadleaf.glb` | 4 pinus, 2 pohon daun lebar, 1 semak; 4 LOD | Bentuk prosedural (`trees.ts`), tekstur foto kulit kayu dan daun dari `@dgreenheck/ez-tree` (MIT) |
 | `models/` | `flowers.glb` | 3 bunga | `@dgreenheck/ez-tree` (MIT) |
 | `models/` | `mesa_*`, `pillar_a`, `crag_*`, `float_*`, `boulder_*`, `slab` | Tebing, gunung melayang, batu, anak tangga | Dibuat dari signed distance field (`cliffs.ts`) |
@@ -44,7 +44,7 @@ Situs Poly Haven tidak bisa diakses dari lingkungan tempat project ini dibuat, j
 - `tools/bake/likeness.ts` membentuk kepala mengikuti lembar karakter: titik `MARKS` di `fox.ts` diukur dari tampak depan (X, Y) dan tampak samping (kedalaman), lalu mesh ditarik ke titik itu dengan interpolasi halus. `reference/fox-face.png` (depan) dan `reference/fox-side.png` (samping) diproyeksikan ke tekstur wajah. `DEBUG=1` mencetak titik yang meleset lebih dari 1 mm.
 - Bentuk wajah diatur lewat `MARKS`, riasan di `faceMaps`, kepekatan warna kulit di `grade`. Jalankan `npm run bake:fox` setelah mengubahnya.
 - Pakaian ketat dibuat `garment` dari mesh tubuh, dihaluskan, ditebalkan, lalu dipotong `clip`. `FIGURE=1 npm run bake:fox` menulis `fox-figure.glb`, yaitu tubuh berbalut bodysuit polos untuk memeriksa bentuk. File itu hanya pratinjau dan tidak ikut disimpan.
-- Kostum: `bodice` dan `trousers` adalah lapisan hitam, `trims` wrap putih dan kerah silang, `buildSleeves` lengan lebar, `buildPeplum` ekor wrap, `buildVeils` kain panjang di sisi kaki, `buildOrnaments` obi, pita, lonceng, dan hiasan rambut. Motif kain dari `panelCloth`.
+- Kostum: `bodice` halter hitam (lebarnya `halterWidth`), `trousers` celana pendek hitam, `stockings` stocking warna kulit (`NUDE`), `trims` wrap putih dan kerah silang, `buildSleeves` lengan lebar, `buildPeplum` ekor wrap, `buildVeils` kain panjang di sisi kaki, `buildOrnaments` obi, pita, lonceng, dan hiasan rambut. Motif kain dari `panelCloth`.
 - Subsurface scattering ada di `src/player/skin.ts` dan hanya berlaku di game, untuk material berawalan `skin`.
 
 ## Rig Fox Spirit

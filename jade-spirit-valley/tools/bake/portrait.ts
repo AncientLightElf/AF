@@ -175,9 +175,9 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
 
     // Living skin: broken-up blood and melanin tone instead of one flat colour.
     const flush = noise(p.x * 160 + 40, p.y * 160) * 0.6 + noise(p.x * 620 + 90, p.y * 620) * 0.4 - 0.5, grain = hash(x, y) - 0.5;
-    data[i] = clamp(data[i] * tint[0] + flush * 5 * front + grain * 3, 0, 255);
-    data[i + 1] = clamp(data[i + 1] * tint[1] - flush * 5 * front + grain * 3, 0, 255);
-    data[i + 2] = clamp(data[i + 2] * tint[2] - flush * 4 * front + grain * 3, 0, 255);
+    data[i] = clamp(data[i] * tint[0] + flush * 2 * front + grain, 0, 255);
+    data[i + 1] = clamp(data[i + 1] * tint[1] - flush * 2 * front + grain, 0, 255);
+    data[i + 2] = clamp(data[i + 2] * tint[2] - flush * 1.6 * front + grain, 0, 255);
     const cheek = smoothstep(0.036, 0.002, Math.hypot(ax - eye.x * 1.45, (dy + 0.031) * 1.15));
     paint(i, [236, 118, 124], 0.15 * cheek * front);
     paint(i, [214, 120, 110], 0.12 * smoothstep(0.014, 0.002, p.distanceTo(nose)));
@@ -213,7 +213,7 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
     }
     const calm = (1 - lips) * (1 - 0.75 * lid);
     height[id] = (-pore * lerp(0.7, 1.15, zone + 0.5 * cheek) + (noise(x * 0.21, y * 0.21) - 0.5) * 0.8) * calm + (crease - 0.5) * 1.5 * lips;
-    rough[id] = lerp(lerp(0.54, 0.42, zone), 0.27, lips) + (noise(x * 0.06, y * 0.06) - 0.5) * 0.1 + pore * 0.09 * calm - lid * 0.08;
+    rough[id] = lerp(lerp(0.54, 0.42, zone), 0.27, lips) + (noise(x * 0.06, y * 0.06) - 0.5) * 0.1 + pore * 0.03 * calm - lid * 0.08;
   };
   const bend = vertexNormals(part);
   part.faces.forEach((f, q) => {
@@ -240,7 +240,7 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
     const w = seen[id * 4 + 3] * 0.94;
     if (w <= 0) continue;
     const c = [0, 1, 2].map((k) => seen[id * 4 + k] * gain[k]);
-    for (let k = 0; k < 3; k++) { const i = id * 3 + k; data[i] = clamp(lerp(data[i], c[k] + (data[i] - broad[i]) * 0.45, w), 0, 255); }
+    for (let k = 0; k < 3; k++) { const i = id * 3 + k; data[i] = clamp(lerp(data[i], c[k] + (data[i] - broad[i]) * 0.12, w), 0, 255); }
   }
 
   for (let id = 0; id < size * size; id++) if (folds[id]) paint(id * 3, [104, 34, 38], folds[id] * 0.9);
@@ -285,7 +285,7 @@ export async function strandSheet(): Promise<{ color: sharp.Sharp; normal: sharp
     for (const { k, depth } of strands) {
       // Hairs gather into a few clumps towards the tip; deeper ones are darker.
       const x = left + 10 + ((k + rand()) / count) * (W - 20), clump = left + W * (0.14 + 0.18 * Math.round(((x - left) / W) * 4)), pull = 0.35 + rand() * 0.45, sway = (rand() - 0.5) * 22, end = hold(lerp(x, clump, pull) + sway * 0.5);
-      const top = 20 + rand() ** 1.3 * 1000, base = H - rand() ** 2.2 * 170, w = 0.9 + rand() * (cell === 3 ? 1.5 : 1.7), tone = Math.round(lerp(96, 236, depth) + (rand() - 0.5) * 34), c1 = hold(x + sway), c2 = hold(lerp(x, end, 0.6) - sway);
+      const top = 20 + rand() ** 1.3 * 1000, base = H - rand() ** 2.2 * 170, w = 1.4 + rand() * (cell === 3 ? 1.6 : 2.2), tone = Math.round(lerp(142, 226, depth) + (rand() - 0.5) * 18), c1 = hold(x + sway), c2 = hold(lerp(x, end, 0.6) - sway);
       paths += `<path d="M${x} ${base}C${c1 - w * 1.5} 1400 ${c2 - w * 1.5} 900 ${end} ${top}C${c2 + w * 1.5} 900 ${c1 + w * 1.5} 1400 ${x} ${base}Z" fill="rgb(${tone},${tone},${tone})"/>`;
     }
   });

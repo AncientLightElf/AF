@@ -19,7 +19,7 @@ export const MODEL_FILES = {
 } as const;
 /** Playable characters; `spell` tints the cast effect, `rise` lifts the menu portrait for a taller figure. Each GLB needs the clips idle, walk, run, jump, fall and cast. */
 export const CHARACTERS = {
-  fox: { file: 'models/fox.glb', spell: 0x8a20ff, rise: 0.06 },
+  fox: { file: 'models/fox.glb', spell: 0x8a20ff, rise: 0 },
   cultivator: { file: 'models/cultivator.glb', spell: 0x18d088, rise: 0 },
 } as const;
 export type CharacterName = keyof typeof CHARACTERS;

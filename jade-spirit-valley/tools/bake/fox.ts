@@ -1,4 +1,4 @@
-/** Builds the Nine-Tailed Fox Spirit: white and red silk with fitted long-sleeved top and trousers, crossed collar, obi, ribbons and train, rigged ears, hair, veils and nine tails. */
+/** Builds the Nine-Tailed Fox Spirit: white and red silk with a black halter, crossed lapels, obi, wide sleeves, shorts, stockings and long side cloths, rigged ears, hair, veils and nine tails. */
 import { readFileSync } from 'node:fs';
 import { Quaternion, Vector3 } from 'three';
 import sharp from 'sharp';
@@ -83,7 +83,7 @@ const sculptLikeness: Sculpt = (landmark, surface) => {
   };
 };
 /** Soft shoulders, a defined waist and fuller hips over the slim build; nothing above the neck moves. */
-const HIP = 0.86, LEG = 1.14, FLOOR = HIP * (1 - LEG), PLATFORM = 0.035, HEEL = 0.07;
+const HIP = 0.86, LEG = 1.14, FLOOR = HIP * (1 - LEG), HEEL = 0.03;
 const arch = (z: number) => HEEL * smoothstep(0.02, 0.125, z);
 const sculptFigure: Sculpt = (landmark) => {
   const waist = landmark('root').y + 0.12, neck = landmark('neck01').y;
@@ -97,7 +97,7 @@ const sculptFigure: Sculpt = (landmark) => {
     p.x += s * 0.008 * shoulder;
     // Long legs: everything below the hips stretches.
     if (p.y < HIP) p.y = HIP - (HIP - p.y) * LEG;
-    // High heels: the front of the foot points down.
+    // Raised heels: the front of the foot points down.
     p.y -= arch(p.z) * smoothstep(FLOOR + 0.13, FLOOR + 0.05, p.y);
     // Fuller, rounder chest.
     p.z += 0.032 * Math.exp(-(((p.y - waist - 0.2) / 0.062) ** 2) - ((ax - 0.07) / 0.055) ** 2) * smoothstep(0.02, 0.07, p.z);
@@ -116,7 +116,7 @@ const { J, slot, landmark, proxy, body, assemble } = createHuman([
   ['nose/nose-scale-horiz-decr', 0.4], ['nose/nose-flaring-decr', 0.4], ['neck/neck-scale-horiz-decr', 0.35], ['neck/neck-scale-depth-decr', 0.25],
   ['torso/torso-scale-horiz-decr', 0.35], ['torso/torso-muscle-dorsi-decr', 0.5], ['neck/neck-scale-vert-incr', 0.25],
   ...paired('l'), ...paired('r'),
-], extra, [sculptFigure, sculptLikeness], { stance: 0.42, rise: PLATFORM + HEEL - FLOOR, scale: 0.915, spread: 0.13 });
+], extra, [sculptFigure, sculptLikeness], { stance: 0.42, rise: HEEL - FLOOR - 0.012, scale: 0.915, spread: 0.13 });
 
 /** Smooth weights along a bone chain; `t` runs from 0 at the first joint to 1 at the end. */
 function chain(names: string[], t: number, root?: string): Influence {
@@ -237,7 +237,7 @@ function buildEars(): { ears: Mesh; tufts: Mesh } {
 
 // ---- Clothing -------------------------------------------------------------------------------------------------
 const WAIST = J('root').y + 0.1, KNEE = J('lowerleg01.L').y, HEM = KNEE + 0.1, NECK = J('neck01').y;
-const RED: RGB = [0.42, 0.014, 0.02], WHITE: RGB = [0.86, 0.82, 0.82], BLACK: RGB = [0.018, 0.013, 0.015], SABLE: RGB = [0.02, 0.0145, 0.017], CORAL: RGB = [0.8, 0.26, 0.24], GOLD: RGB = [0.95, 0.62, 0.24];
+const RED: RGB = [0.42, 0.014, 0.02], WHITE: RGB = [0.86, 0.82, 0.82], BLACK: RGB = [0.018, 0.013, 0.015], SABLE: RGB = [0.02, 0.0145, 0.017], NUDE: RGB = [0.74, 0.5, 0.42], CORAL: RGB = [0.8, 0.26, 0.24], GOLD: RGB = [0.95, 0.62, 0.24];
 const armSlots = new Set(['L', 'R'].flatMap((s) => ['upperarm01', 'lowerarm01', 'wrist'].map((b) => slot(`${b}.${s}`))));
 const armShare = (w: Influence) => { let sum = 0, arm = 0; for (const [b, v] of w) { sum += v; if (armSlots.has(b)) arm += v; } return arm / (sum || 1); };
 
@@ -311,7 +311,7 @@ function buildPeplum(layer: number): Mesh {
 
 /** Long cloths falling beside the legs to a point, a red layer (0) inside a white one (1), each with a hem band. */
 function buildVeils(layer: number): Mesh {
-  const mesh = new Mesh(), full = WAIST - FLOOR - 0.19 + layer * 0.03;
+  const mesh = new Mesh(), full = WAIST - FLOOR - 0.25 + layer * 0.03;
   for (const [s, side] of [['L', 1], ['R', -1]] as const) {
     const names = sampled(VEIL_BONES, (k) => `veil${k + 1}.${s}`), point = (u: number) => (layer ? 1 - Math.abs(u * 2 - 1.25) * 0.42 : 1 - Math.abs(u * 2 - 0.55) * 0.4);
     const at = (u: number, v: number, gap: number) => {
@@ -445,19 +445,26 @@ function garment(keep: (p: Vector3, v: number) => boolean, still: (p: Vector3, s
   const positions = cut.part.positions.map((p, v) => p.clone().addScaledVector(n[v], thick(p, cut.part.skin[v])));
   return { ...cut.part, loops: cut.loops, positions, uvFaces: cut.part.faces, uvs: positions.flatMap((p, v) => [p.x * 3.2 + (n[v].z < 0 ? 0.5 : 0), (p.y - Math.sign(n[v].z) * p.z) * 3.2]), colors: positions.map(() => tint) };
 }
+/** Half width of the black halter: narrow at the collar, reaching the armpits at the top of the wrap. */
+const ARMPIT = WAIST + 0.243;
+const halterWidth = (y: number) => (y > ARMPIT ? lerp(0.134, 0.046, clamp((y - ARMPIT) / (NECK - 0.026 - ARMPIT), 0, 1) ** 1.25) : 0.134 + 1.4 * (ARMPIT - y));
 const bodice = garment(
-  (p, v) => (p.y > WAIST - 0.07 || armShare(full.skin[v]) > 0.3) && p.y < NECK + 0.05,
-  (p, w) => Math.max(smoothstep(0.1, 0.4, armShare(w)), smoothstep(WAIST + 0.12, WAIST + 0.06, p.y), smoothstep(NECK - 0.09, NECK - 0.04, p.y)),
-  (p, w) => Math.min(NECK + 0.018 - 0.014 * (p.z / Math.hypot(p.x, p.z)) - p.y, p.y - WAIST + 0.012, armShare(w) > 0.5 ? wristAt(p) + 0.004 : 1),
-  (_, w) => lerp(0.011, 0.006, smoothstep(0.1, 0.5, armShare(w))), SABLE,
+  (p, v) => p.y > WAIST - 0.07 && p.y < NECK + 0.05 && armShare(full.skin[v]) < 0.9,
+  (p, w) => Math.max(smoothstep(0.1, 0.4, armShare(w)), smoothstep(WAIST + 0.12, WAIST + 0.06, p.y), smoothstep(NECK - 0.09, NECK - 0.04, p.y), smoothstep(-0.045, -0.01, Math.abs(p.x) - halterWidth(p.y))),
+  (p, w) => Math.min(NECK + 0.018 - 0.014 * (p.z / Math.hypot(p.x, p.z)) - p.y, p.y - WAIST + 0.012, halterWidth(p.y) - Math.abs(p.x), (0.45 - armShare(w)) * 0.1),
+  (p) => lerp(0.011, 0.005, smoothstep(-0.02, 0, Math.abs(p.x) - halterWidth(p.y))), SABLE,
 );
+/** Black inner cuffs. */
+const cuffs = garment((p, v) => armShare(full.skin[v]) > 0.9 && wristAt(p) < 0.13, () => 1, (p) => Math.min(wristAt(p) + 0.004, 0.075 - wristAt(p)), () => 0.004, SABLE, 1);
+/** Thigh-length shorts under the wrap, and opaque skin-toned stockings from there to the toes. */
+const SHORTS = KNEE + 0.27, SOLE = FLOOR + 0.12;
+const legs = (p: Vector3, v: number) => p.y < WAIST + 0.06 && armShare(full.skin[v]) < 0.02;
 const trousers = garment(
-  (p, v) => p.y < WAIST + 0.06 && armShare(full.skin[v]) < 0.02,
+  legs,
   (p) => 1 - 0.8 * smoothstep(0.075, 0.03, Math.abs(p.x)) * smoothstep(-0.02, 0.05, p.z) * smoothstep(KNEE + 0.2, KNEE + 0.3, p.y),
-  (p) => p.y - FLOOR - 0.125, () => 0.006, SABLE, 1,
+  (p) => p.y - SHORTS, () => 0.0075, SABLE, 1,
 );
-/** Black socks carry the line of the trousers into the shoes. */
-const socks = garment((p, v) => p.y < FLOOR + 0.26 && armShare(full.skin[v]) < 0.02, (p) => smoothstep(0.11, 0.07, p.z), (p) => Math.min(FLOOR + 0.2 - p.y, 0.105 - p.z), () => 0.0048, SABLE, 1);
+const stockings = garment(legs, () => 1, (p) => SHORTS + 0.03 - p.y, (p) => lerp(0.0008, 0.003, smoothstep(SOLE - 0.05, SOLE + 0.05, p.y)), NUDE, 1);
 const isHand = (f: number[]) => f.some((v) => ['L', 'R'].some((s) => (full.skin[v].get(slot(`wrist.${s}`)) ?? 0) > 0.05));
 /** Coloured band laid over a garment where `field` is positive. */
 function trimmed(part: Part, field: (p: Vector3) => number, tint = RED, gap = 0.0016): Part & { loops: number[][] } {
@@ -469,6 +476,7 @@ const wrapTop = (p: Vector3) => WAIST + (p.z > 0 ? 0.232 + 0.024 * Math.exp(-(((
 const torsoOnly = (p: Vector3) => 0.152 - 0.1 * Math.max(0, p.y - WAIST - 0.2) - Math.abs(p.x);
 const trims = [
   // White wrap over the black layer, with a red band around the back.
+  trimmed(trousers, (p) => SHORTS + 0.009 - p.y),
   trimmed(bodice, (p) => Math.min(wrapTop(p) - p.y, p.y - WAIST - 0.05, torsoOnly(p)), [0.84, 0.8, 0.82], 0.004),
   trimmed(bodice, (p) => Math.min(0.018 - Math.abs(p.y - wrapTop(p) + 0.012), -p.z + 0.02, torsoOnly(p)), RED, 0.0056),
   // Red lapels crossing left over right, running out under the arms.
@@ -483,34 +491,6 @@ const onBodice = (x: number, y: number, gap: number) => {
 };
 
 const metal = new Mesh(), jewel = new Mesh();
-/** Black shoes on high soles. */
-function buildSoles(): { sole: Mesh; straps: () => void } {
-  const sole = new Mesh(), later: (() => void)[] = [];
-  for (const [s, side] of [['L', 1], ['R', -1]] as const) {
-    const points = full.positions.filter((p, i) => p.x * side > 0.01 && p.y < FLOOR + 0.13 - arch(p.z) * 0.4 && armShare(full.skin[i]) < 0.02), skin = only(`foot.${s}`), z0 = Math.min(...points.map((p) => p.z)), z1 = Math.max(...points.map((p) => p.z));
-    const slices = sampled(15, (k) => { const z = lerp(z0, z1, k / 14), near = points.filter((p) => Math.abs(p.z - z) < 0.014), xs = near.filter((p) => p.y < FLOOR - arch(p.z) + 0.055).map((p) => p.x), a = Math.min(...xs), b = Math.max(...xs); return { x: (a + b) / 2, w: (b - a) / 2, h: Math.max(...near.map((p) => p.y - FLOOR + arch(p.z))) }; });
-    for (let pass = 0; pass < 2; pass++) for (let k = 1; k < 14; k++) for (const key of ['x', 'w', 'h'] as const) slices[k][key] = (slices[k - 1][key] + slices[k][key] * 2 + slices[k + 1][key]) / 4;
-    const at = (v: number) => { const q = clamp(v, 0, 1) * 14, i = Math.min(13, Math.floor(q)); return (key: 'x' | 'w' | 'h') => lerp(slices[i][key], slices[i + 1][key], q - i); };
-    const shell = (u: number, v: number, grow = 0) => {
-      const g = at(v), a = u * TAU, end = Math.sin(Math.PI * clamp(v * 0.5 + 0.5, 0, 1)) ** 0.4 * smoothstep(-0.05, 0.12, v), c = Math.cos(a), t = Math.sin(a), w = (g('w') * lerp(1, 0.86, smoothstep(0.5, 1, v)) + 0.005 + grow) * end, top = Math.min(0.11, g('h') + 0.006) + grow;
-      const z = lerp(z0 - 0.006, z1 + 0.014, v);
-      return new Vector3(g('x') + Math.sign(c) * Math.abs(c) ** 0.8 * w, FLOOR - arch(z) + 0.002 + (t > 0 ? t ** 0.85 * top * lerp(1, 0.8, smoothstep(0.7, 1, v)) : 0), z);
-    };
-    // Closed toe.
-    sole.grid(28, 16, (u, v) => ({ p: shell(u, lerp(0.56, 1, v), 0.002), color: SABLE, skin }));
-    // Sole: the outline of the foot, a slab in front and a block under the heel.
-    const rim = (u: number) => { const f = ((u % 1) + 1) % 1, v = f < 0.5 ? f * 2 : 2 - f * 2; return shell(f < 0.5 ? 0 : 0.5, clamp(v, 0.004, 0.996), 0.007); };
-    const ground = FLOOR - HEEL - PLATFORM, shank = (z: number) => Math.max(smoothstep(0.085, 0.1, z), smoothstep(0.03, 0.02, z));
-    const slab = (y: number, inset: number) => (u: number) => { const p = rim(u), g = at((p.z - z0) / (z1 - z0)), top = FLOOR - arch(p.z); return new Vector3(lerp(p.x, g('x'), inset), y > -0.02 ? top + y : lerp(top - 0.014, ground, shank(p.z)), p.z); };
-    const layers = [[0.004, 0], [-0.006, 0], [-0.008, 0.03], [-1, 0.12]].map(([y, inset]) => slab(y, inset));
-    sole.grid(160, 3, (u, v) => ({ p: layers[3 - Math.round(v * 3)](1 - u), color: BLACK, skin }));
-    for (const [layer, flip] of [[0, false], [3, true]] as const) sole.grid(1, 80, (u, v) => { const k = v * 0.5; return { p: layers[layer]((u < 0.5) !== flip ? k : 1 - k), color: BLACK, skin }; });
-    later.push(() => {
-      jewel.tube((t) => slab(0.001, -0.02)(t), 0.0022, 60, BLACK, () => skin);
-    });
-  }
-  return { sole, straps: () => later.forEach((f) => f()) };
-}
 const gem: RGB = [0.5, 0.01, 0.02], pearl: RGB = [0.85, 0.75, 0.68];
 const DOWN = new Vector3(0, -1, 0);
 
@@ -591,14 +571,15 @@ function buildOrnaments() {
   // Gold piping along the edges of the bodice.
   const chestSkin: Influence = new Map([[slot('spine01'), 0.6], [slot('spine03'), 0.4]]), hook: [number, number] = [0, NECK - 0.03];
   for (const part of [bodice, ...trims]) for (const loop of part.loops) {
-    if (part.positions[loop[0]].y > NECK - 0.02 || (part === bodice && Math.abs(part.positions[loop[0]].x) < 0.2)) continue;
+    if ((part !== bodice && part.positions[loop[0]].y > NECK - 0.02) || (part === bodice && loop.every((v) => part.positions[v].y < WAIST + 0.05))) continue;
     const closed = loop[0] === loop[loop.length - 1], n = loop.length - 1;
     let edge = loop.map((v) => part.positions[v].clone());
     for (let pass = 0; pass < 5; pass++) edge = edge.map((p, i) => { if (!closed && (!i || i === n)) return p; return (i ? edge[i - 1] : edge[n - 1]).clone().add(p).add(i < n ? edge[i + 1] : edge[1]).divideScalar(3); });
-    metal.tube((t) => { const q = clamp(t, 0, 1) * n, i = Math.min(n - 1, Math.floor(q)); return edge[i].clone().lerp(edge[i + 1], q - i); }, 0.0016, Math.min(110, edge.length), GOLD, (t) => part.skin[loop[Math.round(clamp(t, 0, 1) * n)]]);
+    const halter = part === bodice;
+    // The neck edge stays hidden under the collar.
+    if (halter) for (const p of edge) { const tuck = lerp(1, 0.86, smoothstep(NECK - 0.022, NECK - 0.012, p.y)); p.x *= tuck; p.z *= tuck; }
+    (halter ? jewel : metal).tube((t) => { const q = clamp(t, 0, 1) * n, i = Math.min(n - 1, Math.floor(q)); return edge[i].clone().lerp(edge[i + 1], q - i); }, halter ? 0.0028 : 0.0016, Math.min(110, edge.length), halter ? RED : GOLD, (t) => part.skin[loop[Math.round(clamp(t, 0, 1) * n)]]);
   }
-  // Red edges of the halter, from the collar to the armpits.
-  for (const side of [-1, 1]) jewel.tube((t) => onBodice(side * lerp(0.036, 0.128, t ** 1.25), lerp(NECK - 0.026, WAIST + 0.243, t), 0.003), 0.0028, 40, RED, () => chestSkin);
   blossom(onBodice(...hook, 0.007), new Vector3(0, 0.15, 1), 0.026, chestSkin);
 
   const eyeY = landmark('eye.L').y;
@@ -681,7 +662,7 @@ const island = (() => {
 const isFace = (f: number[]) => island.has(f) && isHead(f) && f.every((v) => full.positions[v].z > FACE_BACK && full.positions[v].y > landmark('eye.L').y - 0.13);
 const SKIN_TINT: RGB = [1.08, 1.2, 1.42];
 const ROOTS: RGB = [0.03, 0.0195, 0.0205], AUBURN: RGB = [0.066, 0.045, 0.047], ROSE: RGB = [0.105, 0.072, 0.074];
-const arms = refine(select(isHand));
+const arms = refine(select((f) => isHand(f) || (!isHead(f) && f.every((v) => full.positions[v].y > WAIST + 0.12) && f.some((v) => { const p = full.positions[v]; return armShare(full.skin[v]) > 0.3 || Math.abs(p.x) > halterWidth(p.y) - 0.012; }))));
 
 const hairBones = sampled(HAIR_BONES, (k) => `hair${k + 1}`), hairTop = J('hair1').y, CHIN = J('head').y - 0.09;
 const hairSkin = (y: number): Influence => (y < hairTop ? chain(hairBones, (hairTop - y) / (HAIR_BONES * 0.15), 'head') : only('head'));
@@ -805,17 +786,17 @@ const cornea = doc.createExtension(KHRMaterialsClearcoat).createClearcoat().setC
 const face = await buildFace(), hairSheet = await strandSheet();
 const materials = {
   skin: cloth('skin', 0.5).setBaseColorTexture(await loadTexture(doc, 'skin_color', DATA + 'textures/skin_young_asian_female.jpg', 1024, (s) => s.linear(SKIN_TINT, [0, 0, 0]), grade)),
-  face: cloth('skin_face', 1).setBaseColorTexture(await texture('face_color', await grade(face.color))).setNormalTexture(await texture('face_normal', face.normal)).setNormalScale(0.55)
+  face: cloth('skin_face', 1).setBaseColorTexture(await texture('face_color', await grade(face.color))).setNormalTexture(await texture('face_normal', face.normal)).setNormalScale(0.22)
     .setMetallicRoughnessTexture(await texture('face_surface', face.surface)),
   fitted: cloth('fitted', 0.75),
-  boots: cloth('boots', 0.6),
+  stocking: cloth('stocking', 0.55),
   veil: cloth('veil', 0.55).setDoubleSided(true).setBaseColorTexture(await texture('veil', panelCloth('#f2e9ec', '#a5101c', ['#c94a58', '#b0202e']))),
   drape: cloth('drape', 0.55).setDoubleSided(true).setBaseColorTexture(await texture('drape', panelCloth('#f2e9ec', '#a5101c', ['#c94a58', '#b0202e'], 0, '1 .7'))),
   redVeil: cloth('veil_red', 0.5).setDoubleSided(true).setBaseColorTexture(await texture('veil_red', panelCloth('#9c0f1d', '#7d0a16', ['#d9a04e', '#dd5a60'], 0, '1 .7'))),
   panel: cloth('panel', 0.5).setDoubleSided(true).setBaseColorTexture(await texture('panel', panelCloth('#f4edef', '#a5101c', ['#d8848f', '#c4303c'], 70))),
   fur: cutout('fur', 0.4).setEmissiveFactor([0.08, 0.06, 0.06]).setRoughnessFactor(0.9).setBaseColorTexture(await texture('fur_strands', await strands())),
   ear: cloth('ear', 0.9).setDoubleSided(true),
-  strands: cutout('hair_strands', 0.35).setRoughnessFactor(0.55).setBaseColorTexture(await texture('hair_strands', hairSheet.color)).setNormalTexture(await texture('hair_strands_normal', hairSheet.normal)).setNormalScale(0.9).setExtension('KHR_materials_specular', gloss),
+  strands: cutout('hair_strands', 0.35).setRoughnessFactor(0.55).setBaseColorTexture(await texture('hair_strands', hairSheet.color)).setNormalTexture(await texture('hair_strands_normal', hairSheet.normal)).setNormalScale(0.45).setExtension('KHR_materials_specular', gloss),
   hair: cloth('hair', 1),
   wisps: cloth('hair_wisps', 0.6),
   eyes: cloth('eyes', 0.6).setBaseColorTexture(await texture('eyes', await irises(`${DATA}textures/${diffuse('eyes', 'brown')}`))).setExtension('KHR_materials_clearcoat', cornea),
@@ -831,14 +812,13 @@ const neck = fine((f) => !isFace(f) && !f.every(scalp) && f.some((v) => full.pos
 // Inside of the mouth, nostrils and eye sockets.
 
 neck.colors = neck.positions.map((p): RGB => ((p.y > height(300) ? p.z > FACE_BACK + 0.01 && Math.abs(p.x) < 0.055 : p.z > 0.03 && p.y > height(450) && Math.abs(p.x) < 0.035) ? (p.y > height(300) ? [0.5, 0.4, 0.42] : [0.16, 0.03, 0.03]) : [1, 1, 1]));
-const feet = buildSoles(), sash = buildOrnaments();
-feet.straps();
+const sash = buildOrnaments();
 tieArms();
 seed = EARS;
 const { ears, tufts } = buildEars();
 const figure: Parameters<typeof assemble>[2] = [
-  ['face', face.part, materials.face], ['neck', neck, materials.skin], ['arms', arms, materials.skin], ['hair_strands', buildStrands(), materials.strands], ['bodice', bodice, materials.fitted], ['trousers', trousers, materials.fitted], ['peplum_red', buildPeplum(0), materials.redVeil], ['peplum', buildPeplum(1), materials.veil], ['sleeves', buildSleeves(), materials.veil], ...trims.map((part, i): [string, Part, typeof materials.fitted] => [`trim_${i + 1}`, part, materials.fitted]),
-  ['sash', sash, materials.fitted], ['feet', socks, materials.fitted], ['soles', feet.sole, materials.boots], ['front_panel', buildPanel(), materials.panel], ['veils_red', buildVeils(0), materials.redVeil], ['veils', buildVeils(1), materials.drape],
+  ['face', face.part, materials.face], ['neck', neck, materials.skin], ['arms', arms, materials.skin], ['hair_strands', buildStrands(), materials.strands], ['bodice', bodice, materials.fitted], ['cuffs', cuffs, materials.fitted], ['trousers', trousers, materials.fitted], ['stockings', stockings, materials.stocking], ['peplum_red', buildPeplum(0), materials.redVeil], ['peplum', buildPeplum(1), materials.veil], ['sleeves', buildSleeves(), materials.veil], ...trims.map((part, i): [string, Part, typeof materials.fitted] => [`trim_${i + 1}`, part, materials.fitted]),
+  ['sash', sash, materials.fitted], ['front_panel', buildPanel(), materials.panel], ['veils_red', buildVeils(0), materials.redVeil], ['veils', buildVeils(1), materials.drape],
   ['hair_cap', cap, materials.hair], ['hair_wisps', buildHairs(), materials.wisps], ['eyes', eyes, materials.eyes], ['lashes', lashes, materials.lashes],
   ['ears', ears, materials.ear], ['ear_tufts', tufts, materials.fur], ['ornaments', metal, materials.gold], ['jewels', jewel, materials.jewel],
   ...sampled(TAILS, (i) => [`tail_${i + 1}`, buildTail(i), materials.fur] as [string, Part, typeof materials.fur]),
