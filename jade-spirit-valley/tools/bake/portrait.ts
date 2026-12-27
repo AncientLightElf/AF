@@ -265,7 +265,7 @@ export async function irises(source: string, size = 1024): Promise<sharp.Sharp> 
       if (r > 1.12) continue;
       const fibre = noise(a * 26 + 90, r * 3) * 0.6 + noise(a * 61 + 300, r * 6) * 0.4, ruff = smoothstep(0.62, 0.42, r + (fibre - 0.5) * 0.16);
       const amber = lerp(0.42, 1.2, fibre) * lerp(1, 1.3, ruff), rim = smoothstep(0.76, 1, r), pupil = smoothstep(0.34, 0.27, r);
-      const soft = lerp(0.85, amber, 0.3), base: RGB = [98 * soft, 78 * soft, 73 * soft];
+      const soft = lerp(0.85, amber, 0.3), base: RGB = [72 * soft, 52 * soft, 46 * soft];
       const k = smoothstep(1.1, 0.95, r);
       for (let c = 0; c < 3; c++) data[i + c] = clamp(lerp(data[i + c], lerp(lerp(base[c], [34, 22, 20][c], rim * 0.7), 4, pupil), k), 0, 255);
     }

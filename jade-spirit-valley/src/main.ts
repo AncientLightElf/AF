@@ -1,10 +1,11 @@
-import { NoToneMapping, PCFShadowMap, PerspectiveCamera, PointLight, Scene, Timer, WebGLRenderer } from 'three';
+import { type Light, NoToneMapping, PCFShadowMap, PerspectiveCamera, PointLight, Scene, Timer, WebGLRenderer } from 'three';
 import { CHARACTERS, loadAssets, loadCharacter, type CharacterName } from './core/assets.ts';
 import { DesktopInput } from './core/input.ts';
 import { detectQuality } from './core/quality.ts';
 import { ThirdPersonCamera } from './player/camera.ts';
 import { Player } from './player/player.ts';
 import { installFog } from './render/atmosphere.ts';
+import { Backdrop } from './render/backdrop.ts';
 import { Pipeline } from './render/pipeline.ts';
 import { time } from './render/surface.ts';
 import { World } from './world/world.ts';
@@ -47,8 +48,13 @@ async function start(): Promise<void> {
   // Studio key and rim for the menu portrait; a faint key stays on in play so the face never goes flat.
   const key = new PointLight(0xffeade, 0, 4, 1.6), rim = new PointLight(0xffa860, 0, 4, 1.6);
   scene.add(key, rim);
+  // The menu shows the character in front of the painting; the valley waits behind it.
+  const backdrop = new Backdrop(assets.textures.menu), valley = scene.children.filter((o) => o !== player && o !== player.spell && !(o as Light).isLight);
+  backdrop.fit(camera.aspect);
+  scene.add(backdrop);
   const input = new DesktopInput(canvas);
   const rig = new ThirdPersonCamera(camera, world.collision);
+  rig.rise = CHARACTERS[chosen()].rise;
   const pipeline = new Pipeline(renderer, quality, assets.textures.noise);
 
   const frame = (dt: number) => {
@@ -57,8 +63,8 @@ async function start(): Promise<void> {
     rig.update(dt, input, player.position, Math.hypot(player.velocity.x, player.velocity.z));
     const studio = rig.portrait ? 1 : 0, right = [Math.cos(rig.yaw), -Math.sin(rig.yaw)], back = [Math.sin(rig.yaw), Math.cos(rig.yaw)];
     const place = (light: PointLight, x: number, y: number, z: number) => light.position.set(player.position.x + right[0] * x + back[0] * z, player.position.y + y, player.position.z + right[1] * x + back[1] * z);
-    place(key, -0.4, 1.86, 1.5);
-    place(rim, 1.15, 1.95, -0.95);
+    place(key, -0.4, 1.86 + rig.rise, 1.5);
+    place(rim, 1.15, 1.95 + rig.rise, -0.95);
     key.intensity = 0.35 + 3.4 * studio;
     rim.intensity = 1.2 * studio;
     world.update(camera, rig.forward, player.position);
@@ -68,12 +74,15 @@ async function start(): Promise<void> {
     fit();
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
+    backdrop.fit(camera.aspect);
     pipeline.resize();
   });
 
   const pause = (paused: boolean) => {
     input.enabled = !paused;
     rig.portrait = player.posing = paused;
+    backdrop.visible = paused;
+    for (const o of valley) o.visible = !paused;
     if (paused) input.release();
     overlay.classList.toggle('hidden', !paused);
   };
@@ -85,6 +94,7 @@ async function start(): Promise<void> {
       const name = chosen();
       player.setModel(await loadCharacter(name));
       player.spell.color = CHARACTERS[name].spell;
+      rig.rise = CHARACTERS[name].rise;
       status.textContent = '';
     } catch (error) {
       console.error(error);
@@ -95,8 +105,10 @@ async function start(): Promise<void> {
   document.addEventListener('pointerlockchange', () => { if (!input.locked) pause(true); });
   addEventListener('keydown', (e) => { if (e.code === 'Escape') pause(true); });
 
-  pause(true);
   // Compile everything behind the loading screen.
+  pause(false);
+  frame(1 / 60);
+  pause(true);
   frame(1 / 60);
   overlay.classList.remove('loading');
   status.textContent = '';

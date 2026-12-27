@@ -17,17 +17,17 @@ export const MODEL_FILES = {
   mesa_a: 'models/mesa_a.glb', mesa_b: 'models/mesa_b.glb', pillar_a: 'models/pillar_a.glb', crag_a: 'models/crag_a.glb', crag_b: 'models/crag_b.glb',
   float_a: 'models/float_a.glb', float_b: 'models/float_b.glb',
 } as const;
-/** Playable characters; `spell` tints the cast effect. Each GLB needs the clips idle, walk, run, jump, fall and cast. */
+/** Playable characters; `spell` tints the cast effect, `rise` lifts the menu portrait for a taller figure. Each GLB needs the clips idle, walk, run, jump, fall and cast. */
 export const CHARACTERS = {
-  fox: { file: 'models/fox.glb', spell: 0x8a20ff },
-  cultivator: { file: 'models/cultivator.glb', spell: 0x18d088 },
+  fox: { file: 'models/fox.glb', spell: 0x8a20ff, rise: 0.06 },
+  cultivator: { file: 'models/cultivator.glb', spell: 0x18d088, rise: 0 },
 } as const;
 export type CharacterName = keyof typeof CHARACTERS;
 export type ModelName = keyof typeof MODEL_FILES;
 
 const TEXTURE_FILES = {
   grass: 'grass_color.jpg', grassN: 'grass_normal.jpg', moss: 'moss_color.jpg', mossN: 'moss_normal.jpg', dirt: 'dirt_color.jpg', dirtN: 'dirt_normal.jpg',
-  rock: 'rock_color.jpg', rockN: 'rock_normal.jpg', lichen: 'lichen_color.jpg', lichenN: 'lichen_normal.jpg', waterN: 'water_normal.png', noise: 'noise.png',
+  rock: 'rock_color.jpg', rockN: 'rock_normal.jpg', lichen: 'lichen_color.jpg', lichenN: 'lichen_normal.jpg', waterN: 'water_normal.png', noise: 'noise.png', menu: 'menu_backdrop.webp',
 } as const;
 export type TextureName = keyof typeof TEXTURE_FILES;
 

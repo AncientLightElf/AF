@@ -47,9 +47,10 @@ export function addMesh(doc: Document, name: string, data: MeshData, material: M
   return node;
 }
 
-export async function loadTexture(doc: Document, name: string, file: string, size = 1024, edit?: (s: sharp.Sharp) => sharp.Sharp): Promise<Texture> {
+export async function loadTexture(doc: Document, name: string, file: string, size = 1024, edit?: (s: sharp.Sharp) => sharp.Sharp, finish?: (s: sharp.Sharp) => Promise<sharp.Sharp>): Promise<Texture> {
   let img = sharp(file).resize(size, size, { fit: 'fill' });
   if (edit) img = edit(img);
+  if (finish) img = await finish(img);
   const data = await img.webp({ quality: 86, alphaQuality: 95 }).toBuffer();
   return doc.createTexture(name).setImage(new Uint8Array(data)).setMimeType('image/webp');
 }

@@ -129,7 +129,8 @@ export const clips: Clip[] = [
 /** Final shaping pass in metres; clothing, lashes and brows follow because they are fitted afterwards. */
 export type Sculpt = (landmark: (bone: string) => Vector3, surface: (x: number, y: number) => number) => (p: Vector3, vertex: number) => void;
 
-export function createHuman(targets: [name: string, weight: number][], extraBones: Record<string, ExtraBone> = {}, sculpts: Sculpt[] = []) {
+/** `stance` scales the distance between the feet, `rise` lifts the actor for longer legs and thick soles, `scale` sizes it afterwards and `spread` holds the arms further out. */
+export function createHuman(targets: [name: string, weight: number][], extraBones: Record<string, ExtraBone> = {}, sculpts: Sculpt[] = [], { stance = 1, rise = 0, scale = 1, spread = 0 } = {}) {
   const base = readPack('base.pack');
   const pos = Float32Array.from(base.arrays.positions as Float32Array);
 
@@ -315,6 +316,7 @@ export function createHuman(targets: [name: string, weight: number][], extraBone
       const restThigh = J(shin).clone().sub(J(thigh)), restShin = J(foot).clone().sub(J(shin));
       const l1 = restThigh.length(), l2 = restShin.length();
       const ankle = J(foot).clone().add(pose.feet[i].target);
+      ankle.x *= stance;
       const to = ankle.clone().sub(hip);
       const d = Math.min(to.length(), (l1 + l2) * 0.999);
       to.normalize();
@@ -326,7 +328,7 @@ export function createHuman(targets: [name: string, weight: number][], extraBone
       world.set(shin, new Quaternion().setFromUnitVectors(restShin.normalize(), lower));
       world.set(foot, q(new Euler(pose.feet[i].pitch, 0, 0)));
 
-      const side = i === 0 ? 1 : -1, arm = pose.arms[i];
+      const side = i === 0 ? 1 : -1, arm = { ...pose.arms[i], out: pose.arms[i].out + spread };
       const up = `upperarm01.${s}`, low = `lowerarm01.${s}`, hand = `wrist.${s}`;
       const restUp = J(low).clone().sub(J(up)).normalize(), restLow = J(hand).clone().sub(J(low)).normalize();
       const dirUp = DOWN.clone().applyEuler(new Euler(-arm.swing, 0, side * arm.out, 'ZXY')).applyQuaternion(chest);
@@ -361,7 +363,7 @@ export function createHuman(targets: [name: string, weight: number][], extraBone
     const rig = doc.createSkin('rig').setSkeleton(nodes.get('root')!)
       .setInverseBindMatrices(doc.createAccessor().setType('MAT4').setArray(new Float32Array(ibm)).setBuffer(buffer));
     for (const bone of BONES) rig.addJoint(nodes.get(bone)!);
-    const actor = doc.createNode(name).addChild(nodes.get('root')!);
+    const actor = doc.createNode(name).setTranslation([0, rise * scale, 0]).setScale([scale, scale, scale]).addChild(nodes.get('root')!);
     doc.getRoot().listScenes()[0].addChild(actor);
     for (const [label, part, material] of parts) actor.addChild(addPart(doc, label, part, material).setSkin(rig));
 
