@@ -139,5 +139,5 @@ tbody tr:hover > * { background: var(--line); }
   .status { margin: 6px 0; }
 }
 /* Before the data shows, the panel is only as large as its message */
-#jobs:not(:has(.list, .detail)) { width: min(460px, calc(100vw - 24px)); height: auto; border-radius: 16px; padding: 18px 20px 24px; }
+#jobs:not(:has(.list, .detail)) { width: min(460px, calc(100vw - 24px)); height: fit-content; border-radius: 16px; padding: 18px 20px 24px; }
 @media (prefers-reduced-motion: reduce) { #progress i { transition: none; } #bubble { animation: none; } }
