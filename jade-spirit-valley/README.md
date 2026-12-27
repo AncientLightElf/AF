@@ -25,6 +25,16 @@ Buka <http://localhost:5173>. Untuk versi produksi: `npm run build`, lalu `npm r
 
 Kualitas dipilih otomatis. Paksa dengan `?quality=low`, `?quality=medium`, atau `?quality=high`.
 
+## GitHub Pages
+
+Pages menyajikan branch `main` apa adanya, jadi hasil build ikut di-commit di `../valley`. Setelah mengubah kode:
+
+```bash
+npm run build:pages
+```
+
+Lalu commit folder `valley/` dan push.
+
 ## Struktur
 
 ```

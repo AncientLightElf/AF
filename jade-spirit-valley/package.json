@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:pages": "tsc --noEmit && vite build --mode pages",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "bake": "npm run bake:terrain && npm run bake:cliffs && npm run bake:trees && npm run bake:architecture && npm run bake:character && npm run bake:textures",

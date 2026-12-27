@@ -6,7 +6,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { HEIGHT_MIN, HEIGHT_RANGE, HEIGHT_RES } from '../shared/layout.ts';
 
-const BASE = `${import.meta.env.BASE_URL}assets/`;
+declare const __ASSET_BASE__: string;
+const BASE = __ASSET_BASE__;
 
 /** Swap a file here to replace an asset; see ASSETS.md for the node names each one needs. */
 export const MODEL_FILES = {
