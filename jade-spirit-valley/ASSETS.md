@@ -40,7 +40,7 @@ Situs Poly Haven tidak bisa diakses dari lingkungan tempat project ini dibuat, j
 
 - `tools/bake/portrait.ts` membuat peta wajah 2K (warna, pori, roughness), iris, dan helai rambut.
 - `tools/bake/groom.ts` menumbuhkan rambut dari kulit kepala (belahan tengah, poni, lapisan, helai lepas); warnanya `ROOTS`, `AUBURN`, `ROSE` di `fox.ts`. Proporsi tubuh ada di `sculptFigure`.
-- `tools/bake/likeness.ts` mencocokkan wajah ke `tools/bake/reference/fox-face.png` (potongan gambar referensi): pose kamera dihitung dari titik `MARKS` di `fox.ts`, mesh ditarik ke titik itu, lalu warna wajahnya diproyeksikan ke tekstur.
+- `tools/bake/likeness.ts` membentuk kepala mengikuti lembar karakter: titik `MARKS` di `fox.ts` diukur dari tampak depan (X, Y) dan tampak samping (kedalaman), lalu mesh ditarik ke titik itu dengan interpolasi halus. `reference/fox-face.png` (depan) dan `reference/fox-side.png` (samping) diproyeksikan ke tekstur wajah. `DEBUG=1` mencetak titik yang meleset lebih dari 1 mm.
 - Bentuk wajah diatur di `sculptFace`, riasan di `faceMaps`. Jalankan `npm run bake:fox` setelah mengubahnya.
 - Subsurface scattering ada di `src/player/skin.ts` dan hanya berlaku di game, untuk material berawalan `skin`.
 

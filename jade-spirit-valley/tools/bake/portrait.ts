@@ -62,10 +62,10 @@ function nearest(points: Vector3[], reach: number) {
   };
 }
 
-export interface Landmarks { eye: Vector3; mouth: Vector3; nose: Vector3; lashes: Vector3[]; hair: Vector3[] }
+export interface Landmarks { eye: Vector3; mouth: Vector3; /** Height of the closed lips. */ seam: number; /** Depth where the face map ends and the body map takes over. */ back: number; nostril: Vector3; nose: Vector3; lashes: Vector3[]; hair: Vector3[] }
 type Ellipse = [x: number, y: number, rx: number, ry: number];
 /** Portrait crop and where its corner sits in the marked picture. `clear` outlines skin free of hair, `features` everything that is not plain skin; only the character's right half is read and mirrored. */
-export interface Reference { file: string; corner: [number, number]; clear: [number, number][]; features: Ellipse[]; feather: number; fit: Fit }
+export interface Reference { file: string; /** Picture pixels per marked pixel. */ zoom: number; corner: [number, number]; clear: [number, number][]; features: Ellipse[]; feather: number; fit: Pick<Fit, 'project' | 'toEye'> }
 export interface FaceMaps { color: sharp.Sharp; normal: sharp.Sharp; surface: sharp.Sharp; part: Part }
 
 /** Soft mask of the usable skin in the picture. */
@@ -82,12 +82,12 @@ function outlineOf({ clear: c, feather }: Reference) {
 }
 
 /** Divides the picture's own shadows and sunlight out, leaving complexion and make-up. */
-async function evenLight(reference: Reference) {
+async function evenLight(reference: Reference, target?: number[]) {
   const portrait = await sharp(reference.file).removeAlpha().raw().toBuffer({ resolveWithObject: true }), { width, height, channels } = portrait.info, inside = outlineOf({ ...reference, feather: 4 });
-  const middle = reference.fit.project(new Vector3(0, 0, 0)).x, light = new Float32Array(width * height * 3), weight = new Float32Array(width * height), sigma = 26, reach = sigma * 2;
+  const middle = reference.fit.project(new Vector3(0, 0, 0)).x, light = new Float32Array(width * height * 3), weight = new Float32Array(width * height), sigma = 34 * reference.zoom, reach = sigma * 2;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const X = x + reference.corner[0], Y = y + reference.corner[1], i = y * width + x;
-    let w = X < middle + 4 ? inside(X, Y) : 0;
+    const X = x / reference.zoom + reference.corner[0], Y = y / reference.zoom + reference.corner[1], i = y * width + x;
+    let w = X < middle + 4 || target ? inside(X, Y) : 0;
     for (const [cx, cy, rx, ry] of reference.features) w *= smoothstep(0.95, 1.1, Math.hypot((X - cx) / rx, (Y - cy) / ry));
     weight[i] = w;
     for (let k = 0; k < 3; k++) light[i * 3 + k] = portrait.data[i * channels + k] * w;
@@ -101,13 +101,19 @@ async function evenLight(reference: Reference) {
     }
     return out;
   };
-  const glow = spread(spread(light, 3, 1, 0), 3, 0, 1), total = spread(spread(weight, 1, 1, 0), 1, 0, 1);
-  for (let i = 0; i < width * height; i++) for (let k = 0; k < 3; k++) portrait.data[i * channels + k] = clamp((portrait.data[i * channels + k] / Math.max(12, glow[i * 3 + k] / Math.max(total[i], 1e-3))) * [224, 190, 178][k], 0, 255);
-  return portrait;
+  const glow = spread(spread(light, 3, 1, 0), 3, 0, 1), total = spread(spread(weight, 1, 1, 0), 1, 0, 1), sum = [0, 0, 0];
+  let share = 0;
+  for (let i = 0; i < width * height; i++) { share += weight[i]; for (let k = 0; k < 3; k++) sum[k] += light[i * 3 + k]; }
+  // Part of the soft studio shading stays; it models the nose and lids.
+  for (let i = 0; i < width * height; i++) {
+    const even = ((sum[0] + sum[1] + sum[2]) / share / Math.max(36, (glow[i * 3] + glow[i * 3 + 1] + glow[i * 3 + 2]) / Math.max(total[i], 1e-3))) ** (target ? 1 : 0.7);
+    for (let k = 0; k < 3; k++) portrait.data[i * channels + k] = clamp(portrait.data[i * channels + k] * even * (target ? (target[k] * share) / sum[k] : 1), 0, 255);
+  }
+  return { ...portrait, mean: sum.map((v) => v / share) };
 }
 
 /** Re-packs the head's UVs into their own square and paints colour, pores and roughness there. */
-export async function faceMaps(part: Part, source: string, tint: RGB, marks: Landmarks, reference: Reference, size = 2048): Promise<FaceMaps> {
+export async function faceMaps(part: Part, source: string, tint: RGB, marks: Landmarks, references: Reference[], size = 2048): Promise<FaceMaps> {
   let [u0, v0, u1, v1] = [1, 1, 0, 0];
   for (const f of part.uvFaces) for (const t of f) { const u = part.uvs[t * 2], v = 1 - part.uvs[t * 2 + 1]; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
   const span = Math.max(u1 - u0, v1 - v0) * 1.01;
@@ -120,40 +126,48 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
   // Texels per metre keeps pores the same real size whatever the packing.
   const [f0, t0] = [part.faces[0], part.uvFaces[0]], density = Math.hypot(uvs[t0[0] * 2] - uvs[t0[2] * 2], uvs[t0[0] * 2 + 1] - uvs[t0[2] * 2 + 1]) * size / part.positions[f0[0]].distanceTo(part.positions[f0[2]]), grid = 0.00062 * density;
   console.log('face texels per mm', (density / 1000).toFixed(1));
-  const height = new Float32Array(size * size), rough = new Float32Array(size * size).fill(0.5), done = new Uint8Array(size * size), brow = new Float32Array(size * size);
+  const height = new Float32Array(size * size), rough = new Float32Array(size * size).fill(0.5), done = new Uint8Array(size * size);
   const { eye, mouth, nose } = marks, lashAt = nearest(marks.lashes, 0.006), hairAt = nearest(marks.hair, 0.014);
-  const portrait = await evenLight(reference), seen = new Float32Array(size * size * 4), sum = [0, 0, 0, 0];
+  const front = await evenLight(references[0]), views = [{ reference: references[0], portrait: front, inside: outlineOf(references[0]) }];
+  for (const reference of references.slice(1)) views.push({ reference, portrait: await evenLight(reference, front.mean), inside: outlineOf(reference) });
+  const seen = new Float32Array(size * size * 4), sum = [0, 0, 0, 0], folds = new Float32Array(size * size);
   const paint = (i: number, c: RGB, k: number) => { for (let n = 0; n < 3; n++) data[i + n] = clamp(lerp(data[i + n], c[n], k), 0, 255); };
-  const inside = outlineOf(reference);
   /** Looks a skin point up in the portrait, on whichever side of the face shows it best. */
   const recall = (id: number, p: Vector3, n: Vector3) => {
-    const { width, height: rows, channels } = portrait.info, { toEye } = reference.fit;
     let total = 0, best = 0;
     const c = [0, 0, 0];
-    for (const s of [p.x > 0 ? -1 : 1]) {
+    for (const { reference, portrait, inside } of views) {
+      const { width, height: rows, channels } = portrait.info, { toEye } = reference.fit, s = p.x * (toEye.x || -1) > 0 ? 1 : -1;
       const facing = n.x * s * toEye.x + n.y * toEye.y + n.z * toEye.z, at = reference.fit.project(new Vector3(p.x * s, p.y, p.z)), open = inside(at.x, at.y);
-      const x = clamp(at.x - reference.corner[0] - 0.5, 0, width - 1.01), y = clamp(at.y - reference.corner[1] - 0.5, 0, rows - 1.01), ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+      const x = clamp((at.x - reference.corner[0]) * reference.zoom - 0.5, 0, width - 1.01), y = clamp((at.y - reference.corner[1]) * reference.zoom - 0.5, 0, rows - 1.01), ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
       if (facing < 0.1 || !open) continue;
       const read = (k: number) => { const q = (a: number, b: number) => portrait.data[((iy + b) * width + ix + a) * channels + k]; return lerp(lerp(q(0, 0), q(1, 0), fx), lerp(q(0, 1), q(1, 1), fx), fy); };
-      const rgb = [read(0), read(1), read(2)], glare = smoothstep(238, 205, (rgb[0] + rgb[1] + rgb[2]) / 3);
-      const w = open * glare * smoothstep(0.1, 0.45, facing), rank = w * facing ** 8;
+      const rgb = [read(0), read(1), read(2)], glare = smoothstep(254, 240, (rgb[0] + rgb[1] + rgb[2]) / 3);
+      const w = open * glare * smoothstep(0.2, 0.6, facing), rank = w * facing ** 5;
       for (let k = 0; k < 3; k++) c[k] += rgb[k] * rank;
-      total += rank; best = Math.max(best, w);
+      total += rank; best += w;
     }
-    // Nostrils are modelled, so their painted shadow would only smear.
-    best *= 1 - 0.9 * smoothstep(0.023, 0.014, Math.hypot(p.x, (p.y - marks.nose.y) * (p.y > marks.nose.y ? 0.8 : 1.6)));
     if (total < 1e-6) return;
-    const blush = smoothstep(0.034, 0.002, Math.hypot(Math.abs(p.x) - marks.eye.x * 1.5, (p.y - marks.eye.y + 0.03) * 1.2)) * total;
-    c[1] *= 1 - 0.13 * (blush / total); c[2] *= 1 - 0.1 * (blush / total);
+    best = Math.min(1, best * 1.6) * smoothstep(marks.back, marks.back + 0.016, p.z);
+    // The upper lip faces the ground and needs a little of the studio's bounce light painted in.
+    const lift = 1 + 0.1 * smoothstep(1, 0.7, Math.hypot(p.x / 0.025, (p.y - marks.seam - 0.0045) / 0.0055));
+    for (let k = 0; k < 3; k++) c[k] *= lift;
     for (let k = 0; k < 3; k++) { seen[id * 4 + k] = c[k] / total; if (p.y < marks.eye.y - 0.008 || p.y > marks.eye.y + 0.03) sum[k] += (c[k] / total) * best; }
     if (p.y < marks.eye.y - 0.008 || p.y > marks.eye.y + 0.03) sum[3] += best;
     seen[id * 4 + 3] = best;
+  };
+  /** Folds the front view cannot see: the inside of the lips and nostrils. */
+  const hidden = (p: Vector3, n: Vector3) => {
+    const lips = smoothstep(0.005, 0.0025, Math.abs(p.y - marks.seam)) * smoothstep(0.0255, 0.0235, Math.abs(p.x)) * smoothstep(0.02, 0.014, mouth.z - p.z) * smoothstep(0.75, 0.4, n.z);
+    const nostril = smoothstep(0.0062, 0.0044, Math.hypot(Math.abs(p.x) - marks.nostril.x, p.y - marks.nostril.y)) * smoothstep(0.35, 0.1, n.z);
+    return Math.max(lips, nostril);
   };
   const texel = (x: number, y: number, p: Vector3, n: Vector3) => {
     const id = y * size + x, i = id * 3;
     if (done[id]) return;
     done[id] = 1;
     recall(id, p, n);
+    folds[id] = hidden(p, n);
     const ax = Math.abs(p.x), dx = ax - eye.x, dy = p.y - eye.y, front = smoothstep(0.03, 0.07, p.z), d = Math.hypot(dx, dy * 1.25);
     const redness = (data[i] - data[i + 1]) / (data[i] + 1);
 
@@ -163,7 +177,7 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
     data[i + 1] = clamp(data[i + 1] * tint[1] - flush * 5 * front + grain * 3, 0, 255);
     data[i + 2] = clamp(data[i + 2] * tint[2] - flush * 4 * front + grain * 3, 0, 255);
     const cheek = smoothstep(0.036, 0.002, Math.hypot(ax - eye.x * 1.45, (dy + 0.031) * 1.15));
-    paint(i, [236, 118, 124], 0.4 * cheek * front);
+    paint(i, [236, 118, 124], 0.15 * cheek * front);
     paint(i, [214, 120, 110], 0.12 * smoothstep(0.014, 0.002, p.distanceTo(nose)));
 
     // Lift the baked shadow along the nose.
@@ -175,7 +189,7 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
     paint(i, [176, 88, 82], 0.4 * smoothstep(0.021, 0.012, d) * smoothstep(-0.006, 0.012, dx) * (1 - smoothstep(-0.01, -0.002, dy)) * front);
     if (d < 0.03 && front > 0.5) {
       const liner = smoothstep(0.0031, 0.0011, lashAt(p) + (dy < -0.001 ? 0.0011 : 0));
-      paint(i, [38, 18, 18], liner * 0.88);
+      paint(i, [38, 18, 18], liner * 0.5);
     }
 
     const oval = Math.hypot(p.x / 0.0255, (p.y - mouth.y) / (0.0125 - 0.17 * ax)), lips = smoothstep(1.12, 0.88, oval) * smoothstep(0.02, 0.012, mouth.z - p.z) * smoothstep(0.17, 0.27, redness) * smoothstep(0.0245, 0.0212, ax);
@@ -183,16 +197,10 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
     const tone = lerp(0.86, 1.06, crease) * lerp(0.9, 1.04, smoothstep(0, 0.0065, Math.abs(p.y - mouth.y)));
     paint(i, [196 * tone, 54 * tone, 68 * tone], lips * lerp(0.5, 0.8, smoothstep(0.9, 0.2, oval)));
 
-    const along = (ax - 0.0125) / 0.039, rise = p.y - eye.y - 0.0215 - 0.0022 * Math.sin(clamp(along, 0, 1) * 2.6) + 0.0035 * smoothstep(0.6, 1, along);
-    if (along > -0.12 && along < 1.05 && front > 0.3) {
-      const half = lerp(0.0041, 0.0011, smoothstep(0.25, 1, along)), hairs = noise((ax * 0.8 - rise * 0.9) * 2600, (ax + rise) * 190) * 0.75 + noise(ax * 5200, rise * 900) * 0.25;
-      brow[id] = smoothstep(half * 1.35, half * 0.35, Math.abs(rise) + (hairs - 0.5) * 0.0011) * smoothstep(-0.1, 0.22, along) * smoothstep(1.05, 0.7, along) * lerp(0.6, 1, hairs) * 0.9;
-    }
-
     // Hairline: scalp shadow broken into fine hairs.
     if (p.y > eye.y + 0.015) {
       const edge = hairAt(p), fuzz = noise(x * 0.32, y * 0.028) * 0.007;
-      paint(i, [44, 30, 28], smoothstep(0.012, 0.001, edge + fuzz) * 0.78);
+      paint(i, [44, 30, 28], smoothstep(0.008, 0.001, edge + fuzz) * 0.7);
     }
 
     const zone = smoothstep(0.03, 0.006, Math.hypot(p.x * 1.4, dy + 0.018)) * front, cx = x / grid, cy = y / grid;
@@ -202,7 +210,7 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
       pore = Math.max(pore, smoothstep(0.42, 0.05, far) * hash(qx + 3, qy + 5));
     }
     const calm = (1 - lips) * (1 - 0.75 * lid);
-    height[id] = (-pore * lerp(0.7, 1.15, zone + 0.5 * cheek) + (noise(x * 0.21, y * 0.21) - 0.5) * 0.8) * calm + (crease - 0.5) * 3.2 * lips;
+    height[id] = (-pore * lerp(0.7, 1.15, zone + 0.5 * cheek) + (noise(x * 0.21, y * 0.21) - 0.5) * 0.8) * calm + (crease - 0.5) * 1.5 * lips;
     rough[id] = lerp(lerp(0.54, 0.42, zone), 0.27, lips) + (noise(x * 0.06, y * 0.06) - 0.5) * 0.1 + pore * 0.09 * calm - lid * 0.08;
   };
   const bend = vertexNormals(part);
@@ -224,18 +232,16 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
   let weight = 0;
   for (let id = 0; id < size * size; id += 7) { const w = seen[id * 4 + 3]; weight += w; for (let k = 0; k < 3; k++) own[k] += data[id * 3 + k] * w; }
   // Match the average to the rest of the body so the face does not look like a mask.
-  const gain = own.map((t, k) => clamp(((t / weight) * [1, 0.965, 0.985][k]) / (sum[k] / sum[3]), 0.8, 1.45));
+  const gain = own.map((t, k) => clamp(((t / weight) * 1) / (sum[k] / sum[3]), 0.8, 1.45));
   console.log('portrait gain', gain.map((g) => g.toFixed(2)).join(' '));
   for (let id = 0; id < size * size; id++) {
     const w = seen[id * 4 + 3] * 0.94;
     if (w <= 0) continue;
-    // Deepen make-up a little: darker, redder texels keep more contrast than plain skin.
-    const c = [0, 1, 2].map((k) => seen[id * 4 + k] * gain[k]), depth = 0.1 * smoothstep(175, 90, (c[1] + c[2]) / 2);
-    for (let k = 0; k < 3; k++) { const i = id * 3 + k; data[i] = clamp(lerp(data[i], c[k] * (1 - depth) + (data[i] - broad[i]) * 0.45, w), 0, 255); }
+    const c = [0, 1, 2].map((k) => seen[id * 4 + k] * gain[k]);
+    for (let k = 0; k < 3; k++) { const i = id * 3 + k; data[i] = clamp(lerp(data[i], c[k] + (data[i] - broad[i]) * 0.45, w), 0, 255); }
   }
 
-  // Brows: soft, straight and drawn hair by hair over everything else.
-  for (let id = 0; id < size * size; id++) if (brow[id] > 0) paint(id * 3, [96, 48, 38], brow[id]);
+  for (let id = 0; id < size * size; id++) if (folds[id]) paint(id * 3, [104, 34, 38], folds[id] * 0.9);
 
   const normal = Buffer.alloc(size * size * 3), surface = Buffer.alloc(size * size * 3);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -250,18 +256,18 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
 
 /** Repaints both irises of the MakeHuman eye sheet with fibres, limbal ring and a soft pupil. */
 export async function irises(source: string, size = 1024): Promise<sharp.Sharp> {
-  const data = await sharp(source).flatten({ background: '#e4dcd8' }).resize(size, size).raw().toBuffer(), R = 0.18;
+  const data = await sharp(source).flatten({ background: '#e4dcd8' }).resize(size, size).raw().toBuffer(), R = 0.132;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const i = (y * size + x) * 3;
-    for (let c = 0; c < 3; c++) data[i + c] = clamp(data[i + c] * [1, 0.95, 0.96][c], 0, 226);
+    for (let c = 0; c < 3; c++) data[i + c] = clamp(data[i + c] * [1.22, 1.18, 1.19][c], 0, 238);
     for (const [cx, cy] of [[0.2875, 0.7067], [0.7055, 0.297]]) {
       const dx = x / size - cx, dy = y / size - cy, r = Math.hypot(dx, dy) / R, a = Math.atan2(dy, dx);
       if (r > 1.12) continue;
       const fibre = noise(a * 26 + 90, r * 3) * 0.6 + noise(a * 61 + 300, r * 6) * 0.4, ruff = smoothstep(0.62, 0.42, r + (fibre - 0.5) * 0.16);
       const amber = lerp(0.42, 1.2, fibre) * lerp(1, 1.3, ruff), rim = smoothstep(0.76, 1, r), pupil = smoothstep(0.34, 0.27, r);
-      const soft = lerp(0.85, amber, 0.3), base: RGB = [146 * soft, 134 * soft, 110 * soft];
+      const soft = lerp(0.85, amber, 0.3), base: RGB = [98 * soft, 78 * soft, 73 * soft];
       const k = smoothstep(1.1, 0.95, r);
-      for (let c = 0; c < 3; c++) data[i + c] = clamp(lerp(data[i + c], lerp(lerp(base[c], [44, 32, 26][c], rim * 0.55), 10, pupil), k), 0, 255);
+      for (let c = 0; c < 3; c++) data[i + c] = clamp(lerp(data[i + c], lerp(lerp(base[c], [34, 22, 20][c], rim * 0.7), 4, pupil), k), 0, 255);
     }
   }
   return sharp(data, { raw: { width: size, height: size, channels: 3 } });

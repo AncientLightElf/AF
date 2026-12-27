@@ -1,6 +1,6 @@
 /** Builds the Nine-Tailed Fox Spirit: hanfu top, short layered skirt over leggings, rigged ears, hair, veils and nine tails. */
 import { readFileSync } from 'node:fs';
-import { CatmullRomCurve3, Quaternion, Vector3 } from 'three';
+import { Box3, CatmullRomCurve3, Quaternion, Vector3 } from 'three';
 import sharp from 'sharp';
 import { clamp, lerp, smoothstep } from '../../src/shared/noise.ts';
 import { KHRMaterialsClearcoat, KHRMaterialsSpecular } from '@gltf-transform/extensions';
@@ -12,6 +12,7 @@ import { groom, hairline } from './groom.ts';
 import { faceMaps, irises, refine, strandSheet, vertexNormals } from './portrait.ts';
 
 type RGB = [number, number, number];
+const EYE = 1;
 const TAILS = 9, TAIL_BONES = 6, HAIR_BONES = 4, VEIL_BONES = 4, TAU = Math.PI * 2, X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1);
 let seed = 7;
 const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -44,67 +45,39 @@ for (let i = 0; i < TAILS; i++) {
   }
 }
 
-/** Oval jaw, almond eyes and a calm mouth, shaped with smooth falloffs so no polygon edges show. */
-const sculptFace: Sculpt = (landmark) => {
-  const eye = landmark('eye.L'), low = landmark('oris01'), high = landmark('oris05'), head = landmark('head'), mouth = low.clone().add(high).multiplyScalar(0.5);
-  const bump = (dx: number, dy: number, rx: number, ry: number) => Math.exp(-((dx / rx) ** 2) - (dy / ry) ** 2);
-  return (p) => {
-    if (p.y < mouth.y - 0.12 || p.y > eye.y + 0.2 || Math.abs(p.x) > 0.13) return;
-    const front = smoothstep(head.z - 0.01, head.z + 0.055, p.z), s = Math.sign(p.x), ax = Math.abs(p.x);
-    const throat = smoothstep(mouth.y - 0.075, mouth.y - 0.045, p.y);
-    const jaw = smoothstep(eye.y - 0.012, mouth.y - 0.008, p.y) * throat, chin = smoothstep(mouth.y, mouth.y - 0.035, p.y) * throat;
-    p.x *= 1 - front * (0.105 * jaw + 0.05 * chin);
-    p.y += front * throat * (0.0035 * smoothstep(eye.y - 0.015, mouth.y + 0.012, p.y) + 0.0065 * chin);
-    p.x += s * 0.0032 * front * bump(ax - 0.046, p.y - mouth.y - 0.014, 0.022, 0.022);
-    const eyeZ = front * smoothstep(eye.z - 0.025, eye.z - 0.012, p.z);
-    p.y += eyeZ * (0.002 * bump(ax - 0.012, p.y - eye.y - 0.019, 0.012, 0.0085) - 0.001 * bump(ax - 0.05, p.y - eye.y - 0.021, 0.012, 0.009));
-    p.y += eyeZ * (-0.0021 * bump(ax - eye.x, p.y - eye.y - 0.006, 0.013, 0.0036) + 0.0013 * bump(ax - eye.x - 0.016, p.y - eye.y, 0.007, 0.006));
-    const wide = eyeZ * Math.exp(-((Math.hypot(ax - eye.x, (p.y - eye.y) * 1.3) / 0.021) ** 4));
-    p.x += s * (ax - eye.x + 0.002) * 0.13 * wide;
-    p.y += (p.y - eye.y) * 0.1 * wide;
-    const lips = bump(p.x, p.y - mouth.y, 0.034, 0.013) * smoothstep(mouth.z - 0.025, mouth.z - 0.01, p.z);
-    p.x -= s * ax * 0.15 * lips;
-    p.y += 0.0027 * bump(ax - 0.022, p.y - mouth.y, 0.008, 0.007) * front;
-    p.z -= 0.0022 * lips;
-    p.x -= s * ax * 0.2 * bump(p.x, p.y - (eye.y + mouth.y) / 2 + 0.008, 0.02, 0.013) * smoothstep(mouth.z - 0.008, mouth.z + 0.004, p.z);
-  };
-};
-/** Points on the sculpted face paired with pixels of the reference portrait. */
+/** The character sheet in metres: its front view gives X and Y, its side view gives depth. */
+const SHEET = { scale: 2385, side: 2218, eyes: 1.636, centre: 299.5 };
+const across = (px: number) => px / SHEET.scale, height = (y: number) => SHEET.eyes - (y - 257) / SHEET.scale;
+const depth = (px: number) => 0.143 - (px - 611) / SHEET.side, sideHeight = (y: number) => SHEET.eyes - (y - 258) / SHEET.side;
+const profile = (y: number, z: number, px: number, py: number): Mark => ({ from: [0, y, z], to: [0, sideHeight(py), depth(px)] });
+const pair = (x: number, y: number, px: number, py: number, z: number): Mark => ({ from: [x, y], to: [across(px), height(py), z > 0 ? z : undefined], push: z });
+const contour = (y: number, px: number, py: number, rim: number): Mark => ({ from: [0, y], to: [across(px), height(py)], rim, loose: 0.05 });
+const still = (x: number, y: number, z?: number): Mark => ({ from: [x, y, z], to: [x, y, z] });
 const MARKS: Mark[] = [
-  { name: 'eye inner', at: [0.0135, 1.621], left: [490, 549], right: [384, 551] },
-  { name: 'eye outer', at: [0.0455, 1.6235], left: [591, 540], right: [291, 546] },
-  { name: 'lid upper', at: [0.028, 1.6265], left: [540, 512], right: [338, 519] },
-  { name: 'lid lower', at: [0.028, 1.6165], left: [542, 553], right: [335, 562] },
-  { name: 'nose tip', at: [0, 1.589], mid: [440, 630] },
-  { name: 'nose base', at: [0, 1.578], mid: [441, 663] },
-  { name: 'nose wing', at: [0.012, 1.583], left: [483, 645], right: [403, 648], weight: 0.8 },
-  { name: 'lip corner', at: [0.0195, 1.56], left: [504, 729], right: [383, 732] },
-  { name: 'lip top', at: [0, 1.57], mid: [442, 692] },
-  { name: 'lip seam', at: [0, 1.5585], mid: [443, 723] },
-  { name: 'lip bottom', at: [0, 1.546], mid: [444, 762] },
-  { name: 'chin', at: [0, 1.526], mid: [448, 848] },
-  { name: 'jaw', at: [0, 1.542], left: [560, 787], right: [327, 787], edge: true, weight: 0.5 },
-  { name: 'cheek', at: [0, 1.5585], left: [606, 724], right: [285, 724], edge: true, weight: 0.5 },
-  { name: 'cheekbone', at: [0, 1.578], left: [630, 664], right: [263, 664], edge: true, weight: 0.6 },
+  profile(1.7, 0.135, 633, 116), profile(1.675, 0.1415, 613, 171), profile(1.655, 0.143, 613, 216), profile(1.632, 0.1403, 625, 255), profile(1.615, 0.147, 607, 302),
+  profile(1.598, 0.1575, 588, 340), profile(1.5875, 0.147, 616, 367), profile(1.582, 0.1462, 619, 380), profile(1.577, 0.15, 613, 391), profile(1.568, 0.144, 630, 410),
+  profile(1.56, 0.1465, 624, 425), profile(1.555, 0.143, 631, 438), profile(1.55, 0.1397, 639, 446), profile(1.54, 0.1395, 637, 468), profile(1.532, 0.134, 645, 487), profile(1.527, 0.115, 668, 499), profile(1.5265, 0.092, 725, 483),
+  pair(0.017, 1.6332, 45, 270, 0.1275), pair(0.0225, 1.6385, 59, 253, 0.1285), pair(0.03, 1.6408, 83, 244.5, 0.1285), pair(0.0375, 1.6395, 105, 249.5, 0.121), pair(0.0425, 1.6365, 117, 259, 0.1105),
+  pair(0.022, 1.632, 59, 270, 0.127), pair(0.031, 1.6318, 83, 272, 0.1245), pair(0.0385, 1.633, 104, 268, 0.117), pair(0.03, 1.6455, 83, 234, 0.1305), pair(0.03, 1.66, 80, 200, 0.132), pair(0.056, 1.654, 147, 217, 0.106),
+  pair(0.0145, 1.597, 38, 353, 0.1335), pair(0.011, 1.5905, 26.5, 371, -0.0055), pair(0.008, 1.615, 17, 305, -0.0028),
+  pair(0.0215, 1.5675, 56.5, 416.5, 0.1205), pair(0.007, 1.577, 12, 399, -0.008), pair(0.013, 1.5735, 30, 406, 0.1345), pair(0.013, 1.5678, 30, 421, 0.1285), pair(0.013, 1.5565, 30, 446, 0.1295),
+  pair(0.019, 1.5655, 50, 420, 0.1225),
+  pair(0.042, 1.6, 100, 343, -0.008), pair(0.03, 1.575, 72, 400, -0.0115),
+  contour(1.597, 157, 350, 0.055), contour(1.584, 148, 380, 0.05), contour(1.576, 139, 400, 0.05), contour(1.5677, 128, 420, 0.055), contour(1.5593, 118, 440, 0.06), contour(1.551, 100, 460, 0.068), contour(1.5425, 79, 480, 0.078), contour(1.534, 50, 499, 0.09),
+  { from: [0.0725, 1.67, 0.05], to: [0.079, 1.67, 0.05] }, { from: [0.065, 1.7, 0.05], to: [0.0715, 1.7, 0.05] },
+  
+  profile(1.744, 0.0397, 840, 7), profile(1.737, 0.0127, 900, 16), profile(1.724, -0.01, 950, 42), profile(1.7072, -0.0285, 1000, 100), profile(1.66, -0.0425, 1019, 190), profile(1.626, -0.036, 1000, 280), profile(1.5945, -0.019, 960, 350), profile(1.572, -0.006, 948, 400), profile(1.5494, -0.004, 952, 450), profile(1.518, -0.0115, 965, 520),
+  profile(1.518, 0.077, 778, 520), profile(1.5, 0.072, 786, 560), profile(1.5, -0.016, 972, 560), { from: [0.042, 1.525, 0.035], to: [0.0465, 1.525, 0.03] }, { from: [0.043, 1.505, 0.02], to: [0.044, 1.505, 0.018] }, still(0.062, 1.62, -0.018),
+  { from: [0.0725, 1.62, 0.06], to: [0.0725, 1.62, 0.042] }, { from: [0.0885, 1.635, 0.04], to: [0.092, 1.638, 0.012] }, { from: [0.084, 1.6425, 0.049], to: [0.084, 1.647, 0.024] }, { from: [0.077, 1.594, 0.055], to: [0.0745, 1.594, 0.034] },
 ];
 let likeness!: Fit;
+const eyeCentre = new Vector3();
 const sculptLikeness: Sculpt = (landmark, surface) => {
-  // Marks were measured with the eyes at this height.
-  const rise = landmark('eye.L').y - 1.6219;
-  likeness = fitLikeness(MARKS.map((m) => ({ ...m, at: [m.at[0], m.at[1] + rise] })), surface, 1.6, 0.022, { scale: 2900, x: 440, y: 640, pitch: -0.1 });
-  const eye = landmark('eye.L'), shift = eye.clone();
-  likeness.warp(shift);
-  shift.sub(eye);
-  const chin = landmark('oris01').y - 0.035, back = landmark('head').z;
+  likeness = fitLikeness(MARKS, surface, { x: SHEET.centre, y: 257, height: SHEET.eyes, scale: SHEET.scale }, 1.475);
+  const eye = landmark('eye.L'), centre = eyeCentre.set(across(83.5), height(255), 0.1105);
   return (p, vertex) => {
-    // High jaw corners: one clean line from ear to chin.
-    const corner = Math.exp(-(((Math.abs(p.x) - 0.045) / 0.022) ** 2) - ((p.y - chin - 0.012) / 0.02) ** 2 - ((p.z - back - 0.012) / 0.04) ** 2);
-    p.y += 0.01 * corner; p.x -= Math.sign(p.x) * 0.004 * corner;
-    // Ears lie closer to the head.
-    const ear = Math.abs(p.x) - 0.069;
-    if (ear > 0 && p.y > chin && p.y < eye.y + 0.05) p.x -= Math.sign(p.x) * ear * 0.45;
-    // Eyeballs move as a whole so the irises stay round.
-    if (vertex >= 13380 && Math.hypot(Math.abs(p.x) - eye.x, p.y - eye.y, p.z - eye.z) < 0.0135) { p.x += Math.sign(p.x) * shift.x; p.y += shift.y; p.z += shift.z; } else likeness.warp(p);
+    // Eyeballs move and grow as a whole so the irises stay round.
+    if (vertex >= 14598 && vertex < 14742) { const s = Math.sign(p.x); p.set(s * (centre.x + (Math.abs(p.x) - eye.x) * EYE), centre.y + (p.y - eye.y) * EYE, centre.z + (p.z - eye.z) * EYE); } else likeness.warp(p);
   };
 };
 /** Narrow shoulders and a defined waist over the slim build. */
@@ -122,21 +95,17 @@ const sculptFigure: Sculpt = (landmark) => {
 /** Slim adult build: average and slender macro shapes blended. */
 const SLIM = 0.5, BUILD = 'female-young-averagemuscle';
 const paired = (side: string): [string, number][] => [
-  ['eyes/_-eye-scale-incr', 0.8], ['eyes/_-eye-corner2-up', 0.25], ['eyes/_-eye-height3-incr', 0.15], ['eyes/_-eye-bag-decr', 0.5],
-  ['cheek/_-cheek-volume-decr', 0.15], ['armslegs/_-hand-scale-decr', 0.35], ['armslegs/_-upperarm-shoulder-muscle-decr', 0.6], ['armslegs/_-upperarm-fat-decr', 0.4],
+  ['armslegs/_-hand-scale-decr', 0.35], ['armslegs/_-upperarm-shoulder-muscle-decr', 0.6], ['armslegs/_-upperarm-fat-decr', 0.4],
 ].map(([name, weight]) => [(name as string).replace('_', side), weight as number]);
 const { J, slot, landmark, proxy, body, assemble } = createHuman([
   ...([['averageweight', 1 - SLIM], ['minweight', SLIM]] as const).flatMap(([mass, share]): [string, number][] => [
     [`macrodetails/universal-${BUILD}-${mass}`, share], [`macrodetails/proportions/${BUILD}-${mass}-idealproportions`, 0.9 * share], [`macrodetails/height/${BUILD}-${mass}-maxheight`, 0.3 * share],
   ]),
   ['macrodetails/asian-female-young', 1],
-  ['head/head-oval', 0.5], ['head/head-fat-decr', 0.3], ['head/head-scale-horiz-decr', 0.3], ['head/head-invertedtriangular', 0.2], ['chin/chin-width-decr', 0.3], ['chin/chin-bones-decr', 0.5],
-  ['nose/nose-scale-horiz-decr', 0.5], ['nose/nose-flaring-decr', 0.5], ['nose/nose-width2-decr', 0.3], ['nose/nose-point-width-decr', 0.4], ['nose/nose-volume-decr', 0.3], ['nose/nose-point-up', 0.2],
-  ['mouth/mouth-scale-horiz-decr', 0.2], ['mouth/mouth-scale-vert-decr', 0.2], ['mouth/mouth-cupidsbow-incr', 0.3], ['mouth/mouth-trans-backward', 0.2], ['expression/units/asian/mouth-corner-puller', 0.1],
-  ['eyebrows/eyebrows-trans-up', 0.4], ['neck/neck-scale-horiz-decr', 0.35], ['neck/neck-scale-depth-decr', 0.25],
+  ['nose/nose-scale-horiz-decr', 0.4], ['nose/nose-flaring-decr', 0.4], ['neck/neck-scale-horiz-decr', 0.35], ['neck/neck-scale-depth-decr', 0.25],
   ['torso/torso-scale-horiz-decr', 0.35], ['torso/torso-muscle-dorsi-decr', 0.5], ['neck/neck-scale-vert-incr', 0.25],
   ...paired('l'), ...paired('r'),
-], extra, [sculptFigure, sculptFace, sculptLikeness]);
+], extra, [sculptFigure, sculptLikeness]);
 
 /** Smooth weights along a bone chain; `t` runs from 0 at the first joint to 1 at the end. */
 function chain(names: string[], t: number, root?: string): Influence {
@@ -417,7 +386,7 @@ function buildOrnaments() {
   const eyeY = landmark('eye.L').y;
   for (const side of [-1, 1]) {
     const lobe = full.positions.filter((p, i) => p.x * side > 0 && armShare(full.skin[i]) < 0.02 && p.y > eyeY - 0.05 && p.y < eyeY - 0.034).reduce((a, b) => (Math.abs(b.x) > Math.abs(a.x) ? b : a)).clone();
-    lobe.x += side * 0.016; lobe.z += 0.02;
+    lobe.x += side * 0.016; lobe.z += 0.04;
     metal.tube((t) => lobe.clone().add(new Vector3(0, -0.007 + 0.007 * Math.cos(t * TAU), 0.006 * Math.sin(t * TAU))), 0.0011, 18, GOLD, () => head);
     const drop = lobe.clone().add(new Vector3(0, -0.022, 0));
     metal.tube((t) => drop.clone().add(new Vector3(side * 0.001, 0.009 * Math.cos(t * TAU), 0.0075 * Math.sin(t * TAU))), 0.0011, 18, GOLD, () => head);
@@ -496,7 +465,12 @@ const select = (test: (f: number[]) => boolean): Part => {
   return { ...full, faces: kept.map((i) => full.faces[i]), uvFaces: kept.map((i) => full.uvFaces[i]) };
 };
 const isHead = (f: number[]) => f.some((v) => full.positions[v].y > NECK - 0.03 && armShare(full.skin[v]) < 0.02);
-const headPart = select(isHead);
+const headPart = select(isHead), headFine = refine(refine(headPart)), headNormals = vertexNormals(headFine);
+/** Smoothed as one surface and divided afterwards, so face and neck meet without a seam. */
+const fine = (test: (f: number[]) => boolean): Part => {
+  const kept = headFine.faces.map((_, i) => i).filter((i) => test(headPart.faces[i >> 4]));
+  return { ...headFine, normals: headNormals, faces: kept.map((i) => headFine.faces[i]), uvFaces: kept.map((i) => headFine.uvFaces[i]) };
+};
 // The visible face gets its own texture square; ears, scalp and neck keep the shared body map.
 const FACE_BACK = J('head').z + 0.012;
 /** Outer face only: the UV island holding the nose tip, without gums, teeth and eye sockets. */
@@ -509,7 +483,7 @@ const island = (() => {
   return new Set(full.faces.filter((_, i) => find(full.uvFaces[i][0]) === target));
 })();
 const isFace = (f: number[]) => island.has(f) && isHead(f) && f.every((v) => full.positions[v].z > FACE_BACK && full.positions[v].y > landmark('eye.L').y - 0.13);
-const SKIN_TINT: RGB = [1.07, 1.06, 1.14];
+const SKIN_TINT: RGB = [1.08, 1.2, 1.42];
 const ROOTS: RGB = [0.035, 0.007, 0.007], AUBURN: RGB = [0.29, 0.036, 0.028], ROSE: RGB = [0.6, 0.2, 0.17];
 const hands = select((f) => f.some((v) => handShare(v) > 0.35));
 
@@ -526,27 +500,38 @@ const eyeball = landmark('eye.L'), lashes = proxy('eyelashes_eyelashes02');
 // Lower lashes are only hinted at in the skin map.
 const upper = lashes.faces.map((f, i) => (f.some((v) => lashes.positions[v].y > eyeball.y + 0.001) ? i : -1)).filter((i) => i >= 0);
 lashes.faces = upper.map((i) => lashes.faces[i]); lashes.uvFaces = upper.map((i) => lashes.uvFaces[i]);
+for (const p of lashes.positions) { p.z += 0.0022; p.y += 0.0004; }
 const eyes = proxy('eyes_high-poly');
 // The transparent cornea shell is replaced by a clearcoat; lids cast a soft shadow on the eyeball.
 const solid = eyes.uvFaces.map((f, i) => (f.every((t) => eyes.uvs[t * 2] > 0.84 && eyes.uvs[t * 2 + 1] < 0.16) ? -1 : i)).filter((i) => i >= 0);
 eyes.faces = solid.map((i) => eyes.faces[i]); eyes.uvFaces = solid.map((i) => eyes.uvFaces[i]);
-eyes.colors = eyes.positions.map((p) => { const k = lerp(0.9, 0.3, smoothstep(-0.001, 0.0062, p.y - eyeball.y)) * lerp(1, 0.6, smoothstep(0.007, 0.013, Math.abs(Math.abs(p.x) - eyeball.x))); return [k, k * 0.97, k * 0.96]; });
+// Each eye becomes a shallow shell that follows the lids around the face, so the white reaches both corners and the iris catches one crisp light.
+for (const side of [-1, 1]) for (const p of eyes.positions) if (p.x * side > 0) {
+  const x = p.x * side - eyeCentre.x, y = p.y - eyeCentre.y, wide = 1 + 0.35 * smoothstep(0.0085, 0.0145, Math.hypot(x, y)), dx = x * wide, dy = y * wide, r = Math.hypot(dx, dy);
+  if (p.z < eyeCentre.z) continue;
+  p.set((eyeCentre.x + dx) * side, eyeCentre.y + dy, 0.125 - dy ** 2 / 0.034 - (dx > 0 ? 0.0148 * (dx / 0.014) ** 1.8 : 0) + 0.0007 * smoothstep(0.0075, 0, r));
+}
+eyes.colors = eyes.positions.map((p) => { const k = lerp(1, 0.45, smoothstep(0.002, 0.0066, p.y - eyeCentre.y)) * lerp(1, 0.65, smoothstep(0.009, 0.017, Math.abs(Math.abs(p.x) - eyeCentre.x))); return [k, k * 0.97, k * 0.96]; });
 
 function buildFace() {
   const low = landmark('oris01'), high = landmark('oris05'), mid = full.positions.filter((p) => Math.abs(p.x) < 0.006 && p.y < eyeball.y - 0.01 && p.y > high.y + 0.008);
   const nose = mid.reduce((a, b) => (b.z > a.z ? b : a));
-  return faceMaps(refine(select(isFace)), DATA + 'textures/skin_young_asian_female.jpg', SKIN_TINT, { eye: eyeball, mouth: low.add(high).multiplyScalar(0.5), nose, lashes: lashes.positions, hair: cap.faces.flat().map((v) => cap.positions[v]) }, {
-    file: new URL('./reference/fox-face.png', import.meta.url).pathname, corner: [230, 330], fit: likeness, feather: 24,
-    clear: [[510, 482], [432, 484], [429, 548], [394, 506], [330, 488], [280, 500], [258, 530], [270, 575], [284, 640], [292, 690], [314, 742], [345, 786], [395, 832], [448, 844], [510, 835]],
-    features: [[337, 540, 88, 50], [443, 728, 78, 50], [424, 650, 22, 18]],
-  });
+  return faceMaps(fine(isFace), DATA + 'textures/skin_young_asian_female.jpg', SKIN_TINT, { eye: eyeball, mouth: low.add(high).multiplyScalar(0.5), nose, lashes: lashes.positions, seam: height(421), back: FACE_BACK, nostril: new Vector3(across(18.5), height(364), 0), hair: cap.faces.flat().map((v) => cap.positions[v]) }, [{
+    file: new URL('./reference/fox-face.png', import.meta.url).pathname, zoom: 2, corner: [100, 0], fit: likeness, feather: 26,
+    clear: [[345, 30], [300, 28], [225, 40], [170, 75], [135, 130], [124, 200], [127, 290], [138, 340], [152, 388], [178, 435], [212, 474], [255, 500], [300, 510], [345, 502]],
+    features: [[215, 255, 66, 38], [210, 212, 66, 24], [300, 426, 70, 36], [300, 366, 42, 13]],
+  }, {
+    file: new URL('./reference/fox-side.png', import.meta.url).pathname, zoom: 1, corner: [600, 60], feather: 22, features: [],
+    fit: { toEye: new Vector3(1, 0, 0), project: (p) => ({ x: 611 + (0.143 - p.z) * SHEET.side, y: 258 - (p.y - SHEET.eyes) * SHEET.side }) },
+    clear: [[700, 90], [712, 160], [718, 215], [712, 280], [690, 310], [668, 340], [672, 400], [684, 440], [690, 474], [735, 462], [775, 435], [796, 390], [800, 340], [800, 230], [800, 90]],
+  }]);
 }
 
 const style = groom({ head: headPart.faces.flat().map((v) => full.positions[v]), eye: eyeball, chin: CHIN, waist: WAIST, drape });
 /** Scalp in hair colour under the roots. */
 const cap: Part = (() => {
   const part = refine(refine(select((f) => isHead(f) && f.every((v) => full.positions[v].y > eyeball.y - 0.08)))), normal = vertexNormals(part);
-  const under = part.positions.map((p) => p.y - eyeball.y > hairline(Math.atan2(p.x, p.z - style.centre.z)) && Math.abs(p.x) < 0.079);
+  const under = part.positions.map((p) => p.y - eyeball.y > hairline(Math.atan2(p.x, p.z - style.centre.z)) && Math.abs(p.x) < (p.y > height(224) ? 0.082 : 0.0715));
   const kept = part.faces.map((f, i) => (f.every((v) => under[v]) ? i : -1)).filter((i) => i >= 0);
   return { ...part, faces: kept.map((i) => part.faces[i]), uvFaces: kept.map((i) => part.uvFaces[i]), positions: part.positions.map((p, i) => p.clone().addScaledVector(normal[i], 0.0012)), colors: part.positions.map((): RGB => [0.05, 0.008, 0.007]) };
 })();
@@ -613,7 +598,7 @@ const cloth = (name: string, roughness: number) => doc.createMaterial(name).setR
 const cutout = (name: string, cutoff: number) => doc.createMaterial(name).setMetallicFactor(0).setDoubleSided(true).setAlphaMode('MASK').setAlphaCutoff(cutoff);
 
 const gloss = doc.createExtension(KHRMaterialsSpecular).createSpecular().setSpecularFactor(0.35).setSpecularColorFactor([1, 0.62, 0.5]);
-const cornea = doc.createExtension(KHRMaterialsClearcoat).createClearcoat().setClearcoatFactor(1).setClearcoatRoughnessFactor(0.03);
+const cornea = doc.createExtension(KHRMaterialsClearcoat).createClearcoat().setClearcoatFactor(1).setClearcoatRoughnessFactor(0.06);
 const face = await buildFace(), hairSheet = await strandSheet();
 const materials = {
   skin: cloth('skin', 0.5).setBaseColorTexture(await loadTexture(doc, 'skin_color', DATA + 'textures/skin_young_asian_female.jpg', 1024, (s) => s.linear(SKIN_TINT, [0, 0, 0]))),
@@ -628,8 +613,8 @@ const materials = {
   ear: cloth('ear', 0.9).setDoubleSided(true),
   strands: cutout('hair_strands', 0.35).setRoughnessFactor(0.55).setBaseColorTexture(await texture('hair_strands', hairSheet.color)).setNormalTexture(await texture('hair_strands_normal', hairSheet.normal)).setNormalScale(0.9).setExtension('KHR_materials_specular', gloss),
   hair: cloth('hair', 1),
-  eyes: cloth('eyes', 0.35).setBaseColorTexture(await texture('eyes', await irises(`${DATA}textures/${diffuse('eyes', 'brown')}`))).setExtension('KHR_materials_clearcoat', cornea),
-  lashes: cutout('lashes', 0.5).setRoughnessFactor(0.8).setBaseColorTexture(await tex(diffuse('eyelashes', 'eyelashes02'), 1024)).setBaseColorFactor([0.045, 0.014, 0.011, 1]),
+  eyes: cloth('eyes', 0.6).setBaseColorTexture(await texture('eyes', await irises(`${DATA}textures/${diffuse('eyes', 'brown')}`))).setExtension('KHR_materials_clearcoat', cornea),
+  lashes: cutout('lashes', 0.6).setRoughnessFactor(0.8).setBaseColorTexture(await tex(diffuse('eyelashes', 'eyelashes02'), 1024)).setBaseColorFactor([0.045, 0.014, 0.011, 1]),
   gold: doc.createMaterial('gold').setRoughnessFactor(0.3).setMetallicFactor(0.85),
   jewel: cloth('jewel', 0.35).setDoubleSided(true),
 };
@@ -642,9 +627,14 @@ const undershirt = fitted((p) => lerp(0.004 + 0.007 * smoothstep(NECK - 0.07, NE
 const leggings = fitted(() => 0.004, () => WINE, (p, v) => p.y < WAIST + 0.04 && p.y > KNEE - 0.2 && armShare(full.skin[v]) < 0.02);
 shoes.colors = shoes.positions.map(() => LEATHER);
 
+const scalp = (v: number) => { const p = full.positions[v]; return p.y - eyeball.y > hairline(Math.atan2(p.x, p.z - style.centre.z)) + 0.012 && Math.abs(p.x) < 0.062; };
+const neck = fine((f) => !isFace(f) && !f.every(scalp));
+// Inside of the mouth, nostrils and eye sockets.
+
+neck.colors = neck.positions.map((p): RGB => ((p.y > height(300) ? p.z > FACE_BACK + 0.01 && Math.abs(p.x) < 0.055 : p.z > 0.03 && p.y > height(450) && Math.abs(p.x) < 0.035) ? (p.y > height(300) ? [0.5, 0.4, 0.42] : [0.16, 0.03, 0.03]) : [1, 1, 1]));
 const sash = buildOrnaments(), { ears, tufts } = buildEars();
 assemble('fox', doc, [
-  ['face', face.part, materials.face], ['neck', refine(select((f) => isHead(f) && !isFace(f))), materials.skin], ['hands', hands, materials.skin], ['hair_strands', buildStrands(), materials.strands], ['undershirt', undershirt, materials.fitted], ['leggings', leggings, materials.fitted], ['robe', robe, materials.robe],
+  ['face', face.part, materials.face], ['neck', neck, materials.skin], ['hands', hands, materials.skin], ['hair_strands', buildStrands(), materials.strands], ['undershirt', undershirt, materials.fitted], ['leggings', leggings, materials.fitted], ['robe', robe, materials.robe],
   ['skirt', buildSkirt(HEM + 0.035, 0.013, 0.07, 24, RED), materials.skirt], ['underskirt', buildSkirt(HEM, 0.005, 0.062, 24, IVORY), materials.skirt],
   ['sash', sash, materials.fitted], ['boots', buildBoots(), materials.boots], ['shoes', shoes, materials.boots], ['veils', buildVeils(), materials.veil],
   ['hair_cap', cap, materials.hair], ['eyes', eyes, materials.eyes], ['lashes', lashes, materials.lashes],

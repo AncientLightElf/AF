@@ -105,16 +105,16 @@ export function groom({ head, eye, chin, waist, drape }: GroomFrame): { locks: L
     // Shaggy layers that end between cheek and shoulder and turn outwards.
     for (let k = 0; k < 110; k++) {
       const angle = between(0.1, 2.1);
-      add(aim(side * angle, between(0.15, 0.95)), { side, length: between(0.15, 0.25), lift: between(0.017, 0.032), out: between(1.2, 2.1), flick: between(0.5, 1.6), curl: 0.42, long: false, clear: between(0.062, 0.078) }, between(0.007, 0.014), 1 + (k % 2), between(0.95, 1.12), between(0.05, 0.4));
+      add(aim(side * angle, between(0.15, 0.95)), { side, length: between(0.15, 0.25), lift: between(0.017, 0.032), out: between(1.2, 2.1), flick: between(0.5, 1.6), curl: 0.42, long: false, clear: between(0.07, 0.083) }, between(0.007, 0.014), 1 + (k % 2), between(0.95, 1.12), between(0.05, 0.4));
     }
     // Curtain bangs framing the forehead.
     for (let k = 0; k < 76; k++) {
       const s = k / 75;
-      add(aim(side * lerp(0.02, 0.4, s), between(0.7, 0.88)), { side, length: lerp(0.1, 0.16, rand()), lift: between(0.008, 0.026), out: lerp(0.3, 0.8, s) + between(-0.08, 0.08), flick: between(0.4, 1.3), curl: 0.36, long: false, clear: between(0.044, 0.064) }, between(0.006, 0.012), 1 + (k % 2), between(0.9, 1.2), between(0, 0.3));
+      add(aim(side * lerp(0.02, 0.4, s), between(0.7, 0.88)), { side, length: lerp(0.11, 0.17, rand()), lift: between(0.008, 0.026), out: lerp(0.62, 1.15, s) + between(-0.08, 0.08), flick: between(0.4, 1.3), curl: 0.36, long: false, clear: between(0.061, 0.074) }, between(0.006, 0.012), 1 + (k % 2), between(0.9, 1.2), between(0, 0.3));
     }
     // Loose single hairs.
     for (let k = 0; k < 90; k++) {
-      add(aim(side * between(0.02, 2.4), between(0.1, 0.9)), { side, length: between(0.12, 0.27), lift: between(0.02, 0.045), out: between(0.9, 2.2), flick: between(-0.5, 2), curl: between(0.4, 0.9), long: false, clear: between(0.05, 0.08) }, between(0.006, 0.012), 3, between(1.1, 1.4), between(0.4, 0.9));
+      add(aim(side * between(0.02, 2.4), between(0.1, 0.9)), { side, length: between(0.12, 0.27), lift: between(0.02, 0.045), out: between(0.9, 2.2), flick: between(-0.5, 2), curl: between(0.4, 0.9), long: false, clear: between(0.062, 0.084) }, between(0.006, 0.012), 3, between(1.1, 1.4), between(0.4, 0.9));
     }
   }
   return { locks, centre, onHead };

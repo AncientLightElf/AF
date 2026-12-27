@@ -1,71 +1,54 @@
-/** Fits a head to a reference portrait: recovers the camera from marked points, then warps the mesh so it lands on them. */
-import { Euler, Matrix4, Vector3 } from 'three';
+/** Shapes a head after a character sheet: marked points move to where the front and side views put them, everything between follows smoothly. */
+import { Vector3 } from 'three';
+import { smoothstep } from '../../src/shared/noise.ts';
 
-/** `at` is the point on the model (x >= 0, metres); `left`/`right` are where the character's left/right copy sits in the picture. */
-export interface Mark { name: string; at: [number, number]; left?: [number, number]; right?: [number, number]; mid?: [number, number]; weight?: number; /** Slide to the outline of the head at this height instead of using x. */ edge?: boolean }
-export interface Camera { scale: number; x: number; y: number; yaw?: number; pitch?: number }
+export type Point = [x: number, y: number, z: number];
+/** Metres. `from` lies on the neutral head; a missing depth is read off its surface. `to` depth may be relative (`push`). */
+export interface Mark { from: [number, number, number?]; to: [number, number, number?]; push?: number; /** Take `from` on the outline of the head, no further back than this depth. */ rim?: number; /** Lets the point give way where neighbours disagree. */ loose?: number }
+/** Orthographic front view: picture position of the point (0, y) and pixels per metre. */
+export interface View { x: number; y: number; height: number; scale: number }
+export interface Fit { warp(p: Vector3): void; project(p: Vector3): { x: number; y: number }; toEye: Vector3 }
 
-function solveLinear(A: number[][], b: number[]): number[] {
-  const n = b.length, M = A.map((r, i) => [...r, b[i]]);
+function solve(A: number[][], b: number[][]): number[][] {
+  const n = A.length, M = A.map((r, i) => [...r, ...b[i]]), width = M[0].length;
   for (let c = 0; c < n; c++) {
     let p = c;
     for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
     [M[c], M[p]] = [M[p], M[c]];
-    for (let r = 0; r < n; r++) if (r !== c && M[c][c]) { const f = M[r][c] / M[c][c]; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+    for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c] / M[c][c]; if (f) for (let k = c; k < width; k++) M[r][k] -= f * M[c][k]; }
   }
-  return M.map((r, i) => (r[i] ? r[n] / r[i] : 0));
+  return M.map((r, i) => r.slice(n).map((x) => x / r[i]));
 }
 
-export interface Fit { warp(p: Vector3): void; project(p: Vector3): { x: number; y: number }; toEye: Vector3 }
-
-export function fitLikeness(marks: Mark[], surface: (x: number, y: number) => number, stiffness: number, sigma: number, start: Camera): Fit {
-  const rim = (y: number) => { for (let x = 0.09; x > 0.02; x -= 0.0005) { const z = surface(x, y); if (z > 0.045) return new Vector3(x, y, z); } throw new Error('No outline'); };
-  const base = marks.map((m) => (m.edge ? rim(m.at[1]) : new Vector3(m.at[0], m.at[1], surface(m.at[0], m.at[1])))), move = marks.map(() => new Vector3());
-  const centre = new Vector3(0, base.reduce((s, p) => s + p.y, 0) / base.length, base.reduce((s, p) => s + p.z, 0) / base.length);
-  // yaw, pitch, roll, log scale, image x, image y
-  let pose = [start.yaw ?? 0, start.pitch ?? 0, 0, Math.log(start.scale), start.x, start.y];
-  const rotation = new Matrix4(), project = (p: Vector3, q = pose) => {
-    const v = p.clone().sub(centre).applyMatrix4(rotation.makeRotationFromEuler(new Euler(q[1], q[0], q[2], 'ZXY'))), k = Math.exp(q[3]);
-    return { x: q[4] + v.x * k, y: q[5] - v.y * k };
-  };
-  const views = marks.flatMap((m, i) => ([['left', 1], ['right', -1], ['mid', 1]] as const).flatMap(([side, s]) => (m[side] ? [{ i, s, to: m[side]!, w: m.weight ?? 1 }] : [])));
-  const placed = (i: number, s: number) => { const p = base[i].clone().add(move[i]); p.x *= s; return p; };
-  const residual = (q: number[]) => views.flatMap((v) => { const a = project(placed(v.i, v.s), q); return [(a.x - v.to[0]) * v.w, (a.y - v.to[1]) * v.w]; });
-  const error = () => { const r = residual(pose); return Math.sqrt(r.reduce((s, x) => s + x * x, 0) / views.length); };
-
-  for (let round = 0; round < 30; round++) {
-    for (let step = 0; step < 12; step++) {
-      const r = residual(pose), J = pose.map((_, k) => { const q = [...pose], h = k < 4 ? 1e-4 : 1e-2; q[k] += h; return residual(q).map((x, i) => (x - r[i]) / h); });
-      const delta = solveLinear(J.map((a, i) => J.map((b, j) => a.reduce((s, x, n) => s + x * b[n], 0) * (i === j ? 1.001 : 1))), J.map((a) => -a.reduce((s, x, n) => s + x * r[n], 0)));
-      pose = pose.map((x, k) => x + delta[k]);
-    }
-    if (!round) console.log('likeness: before', error().toFixed(2), 'px');
-    marks.forEach((m, i) => {
-      const mine = views.filter((v) => v.i === i), A = [0, 1, 2].map((a) => [0, 1, 2].map((b) => (a === b ? stiffness * (a === 2 ? 1.6 : 1) : 0))), b = [0, 0, 0];
-      for (const v of mine) {
-        const origin = base[i].clone(); origin.x *= v.s;
-        const o = project(origin), cols = [0, 1, 2].map((a) => { const p = origin.clone(); p.setComponent(a, p.getComponent(a) + (a ? 1 : v.s) * 1e-3); const q = project(p); return [q.x - o.x, q.y - o.y]; });
-        for (let a = 0; a < 3; a++) { for (let c = 0; c < 3; c++) A[a][c] += v.w * (cols[a][0] * cols[c][0] + cols[a][1] * cols[c][1]); b[a] += v.w * (cols[a][0] * (v.to[0] - o.x) + cols[a][1] * (v.to[1] - o.y)); }
-      }
-      if (m.mid) { A[0][0] += 1e6; b[0] = 0; }
-      move[i].fromArray(solveLinear(A, b)).multiplyScalar(1e-3);
-    });
+/** `floor` is the height below which the neck keeps its own shape. */
+export function fitLikeness(marks: Mark[], surface: (x: number, y: number) => number, view: View, floor: number): Fit {
+  const rim = (y: number, depth: number) => { for (let x = 0.09; x > 0.01; x -= 0.0004) { const z = surface(x, y); if (z > depth) return z > -1 ? new Vector3(x, y, z) : undefined; } throw new Error(`No outline at ${y}`); };
+  const nodes = marks.flatMap(({ from, to, push = 0, rim: depth, loose = 0.002 }) => {
+    const p = depth === undefined ? new Vector3(from[0], from[1], from[2] ?? surface(from[0], from[1])) : rim(from[1], depth)!;
+    const d = new Vector3(to[0] - p.x, to[1] - p.y, to[2] === undefined ? push : to[2] - p.z);
+    return p.x < 1e-5 ? [{ p, d, loose }] : [{ p, d, loose }, { p: p.clone().setX(-p.x), d: d.clone().setX(-d.x), loose }];
+  });
+  const n = nodes.length, basis = (p: Vector3) => [1, p.x * 10, p.y * 10, p.z * 10], pull = (a: Vector3, b: Vector3) => a.distanceTo(b) * 10;
+  const A = Array.from({ length: n + 4 }, (_, i) => Array.from({ length: n + 4 }, (_, j) => (i < n && j < n ? pull(nodes[i].p, nodes[j].p) - (i === j ? nodes[i].loose : 0) : i < n ? basis(nodes[i].p)[j - n] : j < n ? basis(nodes[j].p)[i - n] : 0)));
+  const goal = nodes.map((q) => q.d.toArray()), aim = goal.map((d) => [...d]);
+  let w: number[][] = [];
+  const bend = (p: Vector3) => { const k = [...nodes.map((q) => pull(p, q.p)), ...basis(p)]; return [0, 1, 2].map((c) => k.reduce((s, x, i) => s + x * w[i][c], 0)); };
+  // Averaging over a small ball rounds off the cusp the kernel leaves at every mark.
+  const ball = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => new Vector3(x, y, z)))).map((v) => v.setLength(v.length() ? 0.006 * (0.5 + v.length() / 3) : 0));
+  const shift = (p: Vector3) => ball.reduce((s, o) => { const d = bend(o.clone().add(p)); return s.map((x, c) => x + d[c] / ball.length); }, [0, 0, 0]);
+  for (let pass = 0; pass < 2; pass++) {
+    w = solve(A, Array.from({ length: n + 4 }, (_, i) => (i < n ? aim[i] : [0, 0, 0])));
+    if (!pass) nodes.forEach((q, i) => { if (q.loose < 0.01) shift(q.p).forEach((x, c) => { aim[i][c] += 0.6 * (goal[i][c] - x); }); });
   }
-  console.log('likeness: after', error().toFixed(2), 'px; yaw/pitch/roll', pose.slice(0, 3).map((x) => ((x * 180) / Math.PI).toFixed(0)).join('/'), 'scale', Math.exp(pose[3]).toFixed(0));
-  if (process.env.DEBUG) console.log('CAMERA', JSON.stringify({ pose, centre: centre.toArray() }));
-  if (process.env.DEBUG) marks.forEach((m, i) => console.log(' ', m.name.padEnd(12), move[i].toArray().map((x) => (x * 1000).toFixed(1)).join(' ')));
-
-  // Mirror the control points so both halves stay symmetrical.
-  const nodes = marks.flatMap((m, i) => (m.mid ? [{ p: base[i], d: move[i] }] : [1, -1].map((s) => ({ p: base[i].clone().setX(base[i].x * s), d: move[i].clone().setX(move[i].x * s) }))));
-  const kernel = (a: Vector3, b: Vector3) => Math.exp(-((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + 0.35 * (a.z - b.z) ** 2) / (sigma * sigma));
-  const K = nodes.map((a, i) => nodes.map((b, j) => kernel(a.p, b.p) + (i === j ? 0.06 : 0)));
-  const weights = [0, 1, 2].map((c) => solveLinear(K, nodes.map((n) => n.d.getComponent(c))));
-  const toEye = new Vector3(0, 0, 1).applyMatrix4(rotation.makeRotationFromEuler(new Euler(pose[1], pose[0], pose[2], 'ZXY')).clone().invert());
+  if (process.env.DEBUG) for (const [i, q] of nodes.entries()) { const e = 1000 * Math.hypot(...shift(q.p).map((x, c) => x - goal[i][c])); if (e > 1 && q.p.x >= 0) console.log('fit: off by', e.toFixed(1), 'mm at', q.p.toArray().map((x) => (x * 1000).toFixed(1)).join(), 'wanted', goal[i].map((x) => (x * 1000).toFixed(1)).join()); }
   return {
-    project: (p) => project(p), toEye,
+    toEye: new Vector3(0, 0, 1),
+    project: (p) => ({ x: view.x + p.x * view.scale, y: view.y - (p.y - view.height) * view.scale }),
     warp(p) {
-      const k = nodes.map((n) => kernel(p, n.p));
-      p.set(...([0, 1, 2].map((c) => p.getComponent(c) + k.reduce((s, x, i) => s + x * weights[c][i], 0)) as [number, number, number]));
+      const hold = smoothstep(floor, floor + 0.05, p.y);
+      if (!hold) return;
+      const d = shift(p);
+      p.x += d[0] * hold; p.y += d[1] * hold; p.z += d[2] * hold;
     },
   };
 }
