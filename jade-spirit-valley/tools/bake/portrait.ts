@@ -95,9 +95,11 @@ async function evenLight(reference: Reference, target?: number[]) {
   const kernel = Array.from({ length: reach * 2 + 1 }, (_, k) => Math.exp(-(((k - reach) / sigma) ** 2) / 2));
   const spread = (a: Float32Array, n: number, dx: number, dy: number) => {
     const out = new Float32Array(a.length);
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let k = 0; k <= reach * 2; k++) {
-      const u = x + dx * (k - reach), v = y + dy * (k - reach);
-      if (u >= 0 && v >= 0 && u < width && v < height) for (let c = 0; c < n; c++) out[(y * width + x) * n + c] += a[(v * width + u) * n + c] * kernel[k];
+    for (let k = 0; k <= reach * 2; k++) {
+      const sx = dx * (k - reach), sy = dy * (k - reach), w = kernel[k], step = (sy * width + sx) * n;
+      for (let y = Math.max(0, -sy); y < Math.min(height, height - sy); y++) {
+        for (let i = (y * width + Math.max(0, -sx)) * n, end = (y * width + Math.min(width, width - sx)) * n; i < end; i++) out[i] += a[i + step] * w;
+      }
     }
     return out;
   };

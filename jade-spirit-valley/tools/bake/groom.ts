@@ -58,8 +58,9 @@ export function groom({ head, eye, chin, waist, drape }: GroomFrame): { locks: L
       fall.push(q);
     }
     for (let pass = 0; pass < 14; pass++) for (let k = 0; k < count - 1; k++) fall[k].z = ((k ? fall[k - 1].z : from.z) + fall[k].z * 2 + fall[k + 1].z) / 4;
-    const beat = 7.5 + between(-0.4, 0.4);
-    fall.forEach((q, k) => { const t = (k + 1) / count, grow = sway * smoothstep(0.1, 0.8, t); q.x += side * Math.sin(t * beat + phase) * grow; q.z += (front ? 1 : -1) * (0.5 + 0.5 * Math.cos(t * beat * 0.8 + phase)) * grow; path.push(q); });
+    if (front) for (const q of fall) q.z = lerp(q.z, Math.max(q.z, drape(q, true) + 0.012 + lift * 0.5), smoothstep(chin - 0.12, chin - 0.2, q.y));
+    const beat = front ? 7.5 + between(-0.4, 0.4) : 9.5 + between(-0.3, 0.3);
+    fall.forEach((q, k) => { const t = (k + 1) / count, grow = sway * smoothstep(0.1, 0.8, t); q.x += side * Math.sin(t * beat * 1.15 + phase) * grow * (front ? 1 : 1.5); q.z += (front ? 1 : -1) * (front ? 0.5 + 0.5 * Math.cos(t * beat * 0.8 + phase) : 0.9 + 0.9 * Math.cos(t * beat * 1.3 + phase)) * grow; path.push(q); });
   }
   /** Locks over the chest face forward, the others away from the head. */
   const shade = (path: Vector3[], front = false) => path.map((q) => {
@@ -75,7 +76,7 @@ export function groom({ head, eye, chin, waist, drape }: GroomFrame): { locks: L
       d.y = Math.max(d.y, lerp(-1, -0.3, smoothstep(0.35, 0.8, Math.abs(d.x)) * smoothstep(-0.6, -0.1, d.z)));
       path.push(onHead(d.normalize(), 0.0012 + volume(d) * share * (ramp ? smoothstep(0, ramp, t) : 1)));
     }
-    if (falls) hang(path, false, side, 0.016, new Vector3(side * between(-0.02, 0.16), waist + between(-0.03, 0.16), 0), between(0, 1.2), between(0.016, 0.036));
+    if (falls) hang(path, false, side, 0.016, new Vector3(side * between(-0.02, 0.16), waist + between(-0.3, 0.02), 0), 0.8 + between(-0.35, 0.35), between(0.032, 0.05));
     return { path, normals: shade(path) };
   }
   /** A loose twisted roll of the updo, following directions from the centre of the head. */
@@ -117,7 +118,7 @@ export function groom({ head, eye, chin, waist, drape }: GroomFrame): { locks: L
     }
     if (s.long) {
       const from = path[path.length - 1], front = !!s.front;
-      hang(path, front, s.side, s.lift, front ? new Vector3(from.x * between(1, 1.15), waist + between(0.2, 0.32), 0) : new Vector3(from.x * between(1.1, 2.3) + between(-0.02, 0.02), waist + between(-0.05, 0.16), 0), phase, s.dark ? 0.002 : between(0.008, 0.026));
+      hang(path, front, s.side, s.lift, front ? new Vector3(from.x * between(1, 1.15), waist + between(0.2, 0.32), 0) : new Vector3(from.x * between(1.1, 2.3) + between(-0.02, 0.02), waist + between(-0.28, 0.06), 0), front ? phase : 0.4 + Math.abs(from.x) * 6 + between(-0.35, 0.35), s.dark ? 0.002 : between(0.03, 0.046));
     }
     // Ease the join between the head and the free length.
     for (let pass = 0; pass < 10; pass++) for (let k = 4; k < path.length - 1; k++) if (path[k].y < eye.y) path[k].lerp(path[k - 1].clone().add(path[k + 1]).multiplyScalar(0.5), 0.5);
@@ -139,12 +140,12 @@ export function groom({ head, eye, chin, waist, drape }: GroomFrame): { locks: L
     // Combed back from the hairline, in rows from the forehead to the ear.
     for (let layer = 0; layer < 3; layer++) for (let k = 0; k < 120; k++) {
       const s = (k + rand()) / 100, angle = 1.72 * s, low = Math.acos(clamp((hairline(angle) + eye.y - centre.y) / 0.1, -0.7, 0.95)), rise = [0, 0.07, 0.15][layer] + between(-0.05, 0.05);
-      push(sweep(aim(side * Math.max(0.015, angle), low * [0.995, 0.97, 0.93][layer]), new Vector3(side, lerp(-0.3, -0.34, s) + rise, lerp(0.3, -0.35, s)), new Vector3(side * between(0.15, 0.6), -0.35 + rise + between(-0.1, 0.1), -1), side, [0.85, 1, 1.08][layer] + between(-0.12, 0.08), k % 3 === 0), between(0.006, 0.012), layer > 1 ? 1 : 0, strand(s * 0.6 + 3) * between(0.9, 1.12), between(0, 0.3));
+      push(sweep(aim(side * Math.max(0.015, angle), low * [0.995, 0.97, 0.93][layer]), new Vector3(side, lerp(-0.3, -0.34, s) + rise, lerp(0.3, -0.35, s)), new Vector3(side * between(-0.05, 0.3), between(-0.12, 0.12) + rise, -1), side, [0.85, 1, 1.08][layer] + between(-0.12, 0.08), k % 3 === 0), between(0.006, 0.012), layer > 1 ? 1 : 0, strand(s * 0.6 + 3) * between(0.9, 1.12), between(0, 0.3));
     }
     // From the parting over the top, falling in a curve to the temple.
     for (let k = 0; k < 420; k++) {
       const z = (k + rand()) / 420, tilt = lerp(1.02, -0.9, z), root = new Vector3(side * between(-0.07, 0.1), Math.cos(tilt), Math.sin(tilt)).normalize();
-      push(sweep(root, new Vector3(side * 0.95, lerp(-0.12, 0.7, z ** 0.8) + between(-0.1, 0.1), lerp(0.42, -0.35, z)), new Vector3(side * between(0.15, 0.5), lerp(-0.1, 0.5, z) + between(-0.1, 0.1), -1), side, between(0.86, 1.2), false, 0), between(0.005, 0.011), 1 + Number(k % 4 === 0), strand(z) * between(0.9, 1.12), between(0, 0.35));
+      push(sweep(root, new Vector3(side * 0.95, lerp(-0.12, 0.7, z ** 0.8) + between(-0.1, 0.1), lerp(0.42, -0.35, z)), new Vector3(side * between(0.15, 0.5), lerp(0, 0.45, z) + between(-0.08, 0.08), -1), side, between(0.86, 1.2), false, 0), between(0.005, 0.011), 1 + Number(k % 4 === 0), strand(z) * between(0.9, 1.12), between(0, 0.35));
     }
     // Baby hairs along the hairline.
     for (let k = 0; k < 90; k++) {
@@ -167,6 +168,12 @@ export function groom({ head, eye, chin, waist, drape }: GroomFrame): { locks: L
       for (let pass = 0; pass < 6; pass++) for (let q = 1; q < path.length - 1; q++) path[q].z = (path[q - 1].z + path[q].z * 2 + path[q + 1].z) / 4;
       hairs.push({ path, width: between(0.0005, 0.001), tone: between(0.8, 1.5) });
     }
+    // Waved locks brought forward over the shoulder.
+    for (let k = 0; k < 46; k++) {
+      const s = between(-1, 1), path = Array.from({ length: 5 }, (_, q) => new Vector3(side * (0.078 + 0.003 * s + q * 0.0015), eye.y - 0.012 - q * 0.014, centre.z - 0.012 + s * 0.012 + q * 0.004));
+      hang(path, true, side, between(0.002, 0.02), new Vector3(side * (0.118 + 0.028 * s), waist + between(0.06, 0.26), 0), 1.2 + s * 0.6 + between(-0.25, 0.25), between(0.012, 0.022));
+      push({ path, normals: shade(path, true) }, between(0.007, 0.014), k % 3, strand(k / 46) * between(0.85, 1.15), between(0, 0.5));
+    }
     // Flyaways at the edge of the long hair.
     for (let k = 0; k < 40; k++) {
       const g = grow(aim(side * between(1.7, 2.6), between(1.2, 1.7)), { side, length: 0.6, lift: between(0.008, 0.016), out: 2, flick: 0, curl: 0.15, long: true, clear: 0.07 });
@@ -178,9 +185,6 @@ export function groom({ head, eye, chin, waist, drape }: GroomFrame): { locks: L
     roll([[0.02, 0.95, -0.12], [0.22, 0.9, -0.42], [0.05, 0.6, -0.85]], side, 0.022, 0.028, -3);
     roll([[0.6, 0.72, -0.3], [0.55, 0.4, -0.8], [0.12, 0.42, -1]], side, 0.023, 0.028, 2.6);
     roll([[0.3, 0.85, -0.6], [0.3, 0.55, -0.9], [-0.1, 0.3, -1]], side, 0.02, 0.026, 2.8);
-    roll([[0.8, 0.5, -0.2], [0.72, 0.28, -0.65], [0.3, 0.1, -1], [-0.15, 0.14, -1]], side, 0.024, 0.026, -2.4);
-    roll([[0.9, 0.2, -0.2], [0.76, -0.04, -0.65], [0.3, -0.27, -1], [-0.1, -0.25, -1]], side, 0.025, 0.026, 2.4);
-    roll([[0.92, -0.08, -0.3], [0.7, -0.38, -0.7], [0.25, -0.62, -0.9], [-0.08, -0.6, -0.9]], side, 0.022, 0.018, -2.2);
   }
   return { locks, hairs, centre, volume, onHead: (d, lift) => onHead(d, volume(d) + lift) };
 }
