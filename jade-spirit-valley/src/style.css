@@ -31,3 +31,12 @@ dl div { display: flex; gap: 8px; }
 dt { opacity: 0.6; }
 dd { margin: 0; }
 @media (prefers-reduced-motion: reduce) { #overlay, #progress i { transition: none; } }
+@media (min-aspect-ratio: 11/10) {
+  #overlay:not(.loading) {
+    align-items: flex-start; text-align: left; justify-content: center; padding: 0 0 0 7vw;
+    background: linear-gradient(to right, rgb(8 18 18 / 0.78), rgb(8 18 18 / 0.35) 38%, transparent 58%);
+  }
+  #overlay:not(.loading) h1 { max-width: 7em; font-size: clamp(34px, 5vw, 70px); }
+  #overlay:not(.loading) dl { max-width: 380px; justify-content: flex-start; }
+  #overlay:not(.loading) legend { margin-left: 0; }
+}

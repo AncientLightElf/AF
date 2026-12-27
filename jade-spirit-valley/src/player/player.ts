@@ -2,6 +2,7 @@ import { AnimationMixer, Group, LoopOnce, MathUtils, Mesh, Vector3, type Animati
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { InputSource } from '../core/input.ts';
 import type { CollisionWorld } from '../physics/collision.ts';
+import { dressMaterial } from './skin.ts';
 import { Spell } from './spell.ts';
 import { SPAWN, SPAWN_YAW } from '../shared/layout.ts';
 
@@ -23,7 +24,10 @@ export class Player extends Group {
   private actions!: Record<Clip, AnimationAction>;
   private cast!: AnimationAction;
   private castTime = -1;
+  /** Turns the character to the camera while the menu is open. */
+  posing = false;
   private hand!: Object3D;
+  private head?: Object3D;
   private aim = new Vector3();
   private weights: Record<Clip, number> = { idle: 1, walk: 0, run: 0, jump: 0, fall: 0 };
   private heading = SPAWN_YAW + Math.PI;
@@ -54,6 +58,7 @@ export class Player extends Group {
       // Feathers fur and hair edges through MSAA instead of a hard cut-out.
       if (material.alphaTest > 0) material.alphaToCoverage = true;
       if (material.transparent) o.castShadow = material.depthWrite = false;
+      dressMaterial(material);
     });
     this.mixer = new AnimationMixer(model.scene);
     const action = (name: Clip | 'cast') => {
@@ -64,6 +69,7 @@ export class Player extends Group {
     const hand = model.scene.getObjectByName('wrist_R');
     if (!hand) throw new Error('Tulang "wrist_R" tidak ada di GLB karakter');
     this.hand = hand;
+    this.head = model.scene.getObjectByName('head');
     this.castTime = -1;
     this.cast = action('cast').setLoop(LoopOnce, 1).setEffectiveWeight(0);
     this.cast.clampWhenFinished = true;
@@ -92,7 +98,8 @@ export class Player extends Group {
     for (; this.accumulator >= STEP; this.accumulator -= STEP) this.step(STEP);
     if (this.position.y < -30) this.respawn();
 
-    if (moving || this.castTime >= 0) {
+    if (this.posing) this.heading = yaw - 0.12;
+    else if (moving || this.castTime >= 0) {
       const target = this.castTime >= 0 ? yaw + Math.PI : Math.atan2(this.wish.x, this.wish.z), delta = MathUtils.euclideanModulo(target - this.heading + Math.PI, Math.PI * 2) - Math.PI;
       this.heading += delta * (1 - Math.exp(-dt * 11));
     }
@@ -198,5 +205,7 @@ export class Player extends Group {
     const lead = run > 0.5 ? this.actions.run : this.actions.walk, other = run > 0.5 ? this.actions.walk : this.actions.run;
     other.time = (lead.time / lead.getClip().duration) * other.getClip().duration;
     this.mixer.update(dt);
+    // Relaxed three-quarter tilt for the menu portrait.
+    if (this.posing) this.head?.rotateX(-0.1).rotateZ(0.09);
   }
 }

@@ -126,12 +126,15 @@ export const clips: Clip[] = [
   },
 ];
 
-export function createHuman(targets: [name: string, weight: number][], extraBones: Record<string, ExtraBone> = {}) {
+/** Final shaping pass in metres; clothing, lashes and brows follow because they are fitted afterwards. */
+export type Sculpt = (landmark: (bone: string) => Vector3) => (p: Vector3) => void;
+
+export function createHuman(targets: [name: string, weight: number][], extraBones: Record<string, ExtraBone> = {}, sculpt?: Sculpt) {
   const base = readPack('base.pack');
   const pos = Float32Array.from(base.arrays.positions as Float32Array);
 
   function applyTarget(name: string, weight: number) {
-    const { meta, arrays: a } = readPack(`web/targets/${name.replace('/', '_').replaceAll('/', '_')}.pack`);
+    const { meta, arrays: a } = readPack(`web/targets/${name.startsWith('expression/') ? 'expression-units' : name.replaceAll('/', '_')}.pack`);
     const [offset, count, scale] = meta.targets[name] as [number, number, number];
     let i = 0, x = 0, y = 0, z = 0;
     const s16 = (lo: number, hi: number) => ((lo | (hi << 8)) << 16) >> 16;
@@ -167,6 +170,20 @@ export function createHuman(targets: [name: string, weight: number][], extraBone
   for (let i = 0; i < 13380; i++) floor = Math.min(floor, pos[i * 3 + 1]);
   floor -= 0.12;
   const toMetres = (p: Vector3) => p.set(p.x * 0.1, (p.y - floor) * 0.1, p.z * 0.1);
+  /** Position of any MakeHuman joint, including face joints that are not part of the reduced rig. */
+  const landmark = (bone: string) => {
+    const ids = base.meta.joints[allBones.find((b) => b.name === bone)!.head] as number[], p = new Vector3();
+    for (const i of ids) p.add(new Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
+    return toMetres(p.multiplyScalar(1 / ids.length));
+  };
+  if (sculpt) {
+    const shape = sculpt(landmark), p = new Vector3();
+    for (let i = 0; i < pos.length; i += 3) {
+      toMetres(p.set(pos[i], pos[i + 1], pos[i + 2]));
+      shape(p);
+      pos[i] = p.x * 10; pos[i + 1] = p.y * 10 + floor; pos[i + 2] = p.z * 10;
+    }
+  }
   const joint = new Map<string, Vector3>();
   for (const name of BONES) {
     if (name in extraBones) { joint.set(name, extraBones[name].at((n) => joint.get(n)!.clone())); continue; }
@@ -362,13 +379,6 @@ export function createHuman(targets: [name: string, weight: number][], extraBone
       }
     }
   }
-
-  /** Position of any MakeHuman joint, including face joints that are not part of the reduced rig. */
-  const landmark = (bone: string) => {
-    const ids = base.meta.joints[allBones.find((b) => b.name === bone)!.head] as number[], p = new Vector3();
-    for (const i of ids) p.add(new Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
-    return toMetres(p.multiplyScalar(1 / ids.length));
-  };
 
   return { J, landmark, BONES, slot: (n: string) => BONES.indexOf(n), proxy, body, assemble };
 }

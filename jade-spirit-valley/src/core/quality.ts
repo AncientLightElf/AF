@@ -20,7 +20,7 @@ const PRESETS = {
     treeLod: [16, 55], treeDensity: 0.5, mistSteps: 7, shafts: false, bloom: false,
   },
   medium: {
-    pixelRatio: 1, msaa: 2, shadowMap: 2048, shadowRadius: 60, reflection: 0.35, grassNear: 24000, grassFar: 16000,
+    pixelRatio: 1, msaa: 4, shadowMap: 2048, shadowRadius: 60, reflection: 0.35, grassNear: 24000, grassFar: 16000,
     treeLod: [26, 85], treeDensity: 0.8, mistSteps: 14, shafts: true, bloom: true,
   },
   high: {

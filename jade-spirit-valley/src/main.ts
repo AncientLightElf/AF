@@ -1,4 +1,4 @@
-import { NoToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Timer, WebGLRenderer } from 'three';
+import { NoToneMapping, PCFShadowMap, PerspectiveCamera, PointLight, Scene, Timer, WebGLRenderer } from 'three';
 import { CHARACTERS, loadAssets, loadCharacter, type CharacterName } from './core/assets.ts';
 import { DesktopInput } from './core/input.ts';
 import { detectQuality } from './core/quality.ts';
@@ -44,6 +44,9 @@ async function start(): Promise<void> {
   const player = new Player(first, world.collision);
   player.spell.color = CHARACTERS[chosen()].spell;
   scene.add(player, player.spell);
+  // Studio key and rim for the menu portrait; a faint key stays on in play so the face never goes flat.
+  const key = new PointLight(0xfff1ea, 0, 4, 1.6), rim = new PointLight(0xffc9a0, 0, 4, 1.6);
+  scene.add(key, rim);
   const input = new DesktopInput(canvas);
   const rig = new ThirdPersonCamera(camera, world.collision);
   const pipeline = new Pipeline(renderer, quality, assets.textures.noise);
@@ -52,6 +55,12 @@ async function start(): Promise<void> {
     time.value += dt;
     player.update(dt, input, rig.yaw);
     rig.update(dt, input, player.position, Math.hypot(player.velocity.x, player.velocity.z));
+    const studio = rig.portrait ? 1 : 0, right = [Math.cos(rig.yaw), -Math.sin(rig.yaw)], back = [Math.sin(rig.yaw), Math.cos(rig.yaw)];
+    const place = (light: PointLight, x: number, y: number, z: number) => light.position.set(player.position.x + right[0] * x + back[0] * z, player.position.y + y, player.position.z + right[1] * x + back[1] * z);
+    place(key, -0.75, 2.05, 1.15);
+    place(rim, 0.8, 2.1, -0.5);
+    key.intensity = 0.35 + 3.4 * studio;
+    rim.intensity = 1.5 * studio;
     world.update(camera, rig.forward, player.position);
     pipeline.render(scene, camera, dt);
   };
@@ -64,6 +73,7 @@ async function start(): Promise<void> {
 
   const pause = (paused: boolean) => {
     input.enabled = !paused;
+    rig.portrait = player.posing = paused;
     if (paused) input.release();
     overlay.classList.toggle('hidden', !paused);
   };
@@ -85,6 +95,7 @@ async function start(): Promise<void> {
   document.addEventListener('pointerlockchange', () => { if (!input.locked) pause(true); });
   addEventListener('keydown', (e) => { if (e.code === 'Escape') pause(true); });
 
+  pause(true);
   // Compile everything behind the loading screen.
   frame(1 / 60);
   overlay.classList.remove('loading');
