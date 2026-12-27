@@ -63,9 +63,48 @@ function nearest(points: Vector3[], reach: number) {
 }
 
 export interface Landmarks { eye: Vector3; mouth: Vector3; nose: Vector3; lashes: Vector3[]; hair: Vector3[] }
-/** Portrait crop and where its corner sits in the marked picture; `clear` outlines skin free of hair. */
-export interface Reference { file: string; corner: [number, number]; clear: [number, number][]; fit: Fit }
+type Ellipse = [x: number, y: number, rx: number, ry: number];
+/** Portrait crop and where its corner sits in the marked picture. `clear` outlines skin free of hair, `features` everything that is not plain skin; only the character's right half is read and mirrored. */
+export interface Reference { file: string; corner: [number, number]; clear: [number, number][]; features: Ellipse[]; feather: number; fit: Fit }
 export interface FaceMaps { color: sharp.Sharp; normal: sharp.Sharp; surface: sharp.Sharp; part: Part }
+
+/** Soft mask of the usable skin in the picture. */
+function outlineOf({ clear: c, feather }: Reference) {
+  return (x: number, y: number) => {
+    let d = Infinity, inn = false;
+    for (let k = 0, j = c.length - 1; k < c.length; j = k++) {
+      const [ax, ay] = c[j], [bx, by] = c[k], t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1);
+      d = Math.min(d, Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
+      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inn = !inn;
+    }
+    return inn ? smoothstep(0, feather, d) : 0;
+  };
+}
+
+/** Divides the picture's own shadows and sunlight out, leaving complexion and make-up. */
+async function evenLight(reference: Reference) {
+  const portrait = await sharp(reference.file).removeAlpha().raw().toBuffer({ resolveWithObject: true }), { width, height, channels } = portrait.info, inside = outlineOf({ ...reference, feather: 4 });
+  const middle = reference.fit.project(new Vector3(0, 0, 0)).x, light = new Float32Array(width * height * 3), weight = new Float32Array(width * height), sigma = 26, reach = sigma * 2;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const X = x + reference.corner[0], Y = y + reference.corner[1], i = y * width + x;
+    let w = X < middle + 4 ? inside(X, Y) : 0;
+    for (const [cx, cy, rx, ry] of reference.features) w *= smoothstep(0.95, 1.1, Math.hypot((X - cx) / rx, (Y - cy) / ry));
+    weight[i] = w;
+    for (let k = 0; k < 3; k++) light[i * 3 + k] = portrait.data[i * channels + k] * w;
+  }
+  const kernel = Array.from({ length: reach * 2 + 1 }, (_, k) => Math.exp(-(((k - reach) / sigma) ** 2) / 2));
+  const spread = (a: Float32Array, n: number, dx: number, dy: number) => {
+    const out = new Float32Array(a.length);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let k = 0; k <= reach * 2; k++) {
+      const u = x + dx * (k - reach), v = y + dy * (k - reach);
+      if (u >= 0 && v >= 0 && u < width && v < height) for (let c = 0; c < n; c++) out[(y * width + x) * n + c] += a[(v * width + u) * n + c] * kernel[k];
+    }
+    return out;
+  };
+  const glow = spread(spread(light, 3, 1, 0), 3, 0, 1), total = spread(spread(weight, 1, 1, 0), 1, 0, 1);
+  for (let i = 0; i < width * height; i++) for (let k = 0; k < 3; k++) portrait.data[i * channels + k] = clamp((portrait.data[i * channels + k] / Math.max(12, glow[i * 3 + k] / Math.max(total[i], 1e-3))) * [224, 190, 178][k], 0, 255);
+  return portrait;
+}
 
 /** Re-packs the head's UVs into their own square and paints colour, pores and roughness there. */
 export async function faceMaps(part: Part, source: string, tint: RGB, marks: Landmarks, reference: Reference, size = 2048): Promise<FaceMaps> {
@@ -81,26 +120,17 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
   // Texels per metre keeps pores the same real size whatever the packing.
   const [f0, t0] = [part.faces[0], part.uvFaces[0]], density = Math.hypot(uvs[t0[0] * 2] - uvs[t0[2] * 2], uvs[t0[0] * 2 + 1] - uvs[t0[2] * 2 + 1]) * size / part.positions[f0[0]].distanceTo(part.positions[f0[2]]), grid = 0.00062 * density;
   console.log('face texels per mm', (density / 1000).toFixed(1));
-  const height = new Float32Array(size * size), rough = new Float32Array(size * size).fill(0.5), done = new Uint8Array(size * size);
+  const height = new Float32Array(size * size), rough = new Float32Array(size * size).fill(0.5), done = new Uint8Array(size * size), brow = new Float32Array(size * size);
   const { eye, mouth, nose } = marks, lashAt = nearest(marks.lashes, 0.006), hairAt = nearest(marks.hair, 0.014);
-  const portrait = await sharp(reference.file).removeAlpha().raw().toBuffer({ resolveWithObject: true }), seen = new Float32Array(size * size * 4), sum = [0, 0, 0, 0];
+  const portrait = await evenLight(reference), seen = new Float32Array(size * size * 4), sum = [0, 0, 0, 0];
   const paint = (i: number, c: RGB, k: number) => { for (let n = 0; n < 3; n++) data[i + n] = clamp(lerp(data[i + n], c[n], k), 0, 255); };
-  const inside = (x: number, y: number) => {
-    let d = Infinity, inn = false;
-    const c = reference.clear;
-    for (let k = 0, j = c.length - 1; k < c.length; j = k++) {
-      const [ax, ay] = c[j], [bx, by] = c[k], t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1);
-      d = Math.min(d, Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
-      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inn = !inn;
-    }
-    return inn ? smoothstep(0, 13, d) : 0;
-  };
+  const inside = outlineOf(reference);
   /** Looks a skin point up in the portrait, on whichever side of the face shows it best. */
   const recall = (id: number, p: Vector3, n: Vector3) => {
     const { width, height: rows, channels } = portrait.info, { toEye } = reference.fit;
     let total = 0, best = 0;
     const c = [0, 0, 0];
-    for (const s of [1, -1]) {
+    for (const s of [p.x > 0 ? -1 : 1]) {
       const facing = n.x * s * toEye.x + n.y * toEye.y + n.z * toEye.z, at = reference.fit.project(new Vector3(p.x * s, p.y, p.z)), open = inside(at.x, at.y);
       const x = clamp(at.x - reference.corner[0] - 0.5, 0, width - 1.01), y = clamp(at.y - reference.corner[1] - 0.5, 0, rows - 1.01), ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
       if (facing < 0.1 || !open) continue;
@@ -111,8 +141,10 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
       total += rank; best = Math.max(best, w);
     }
     // Nostrils are modelled, so their painted shadow would only smear.
-    best *= 1 - 0.85 * smoothstep(0.013, 0.007, Math.hypot(p.x * 0.8, p.y - marks.nose.y + 0.006));
+    best *= 1 - 0.9 * smoothstep(0.023, 0.014, Math.hypot(p.x, (p.y - marks.nose.y) * (p.y > marks.nose.y ? 0.8 : 1.6)));
     if (total < 1e-6) return;
+    const blush = smoothstep(0.034, 0.002, Math.hypot(Math.abs(p.x) - marks.eye.x * 1.5, (p.y - marks.eye.y + 0.03) * 1.2)) * total;
+    c[1] *= 1 - 0.13 * (blush / total); c[2] *= 1 - 0.1 * (blush / total);
     for (let k = 0; k < 3; k++) { seen[id * 4 + k] = c[k] / total; if (p.y < marks.eye.y - 0.008 || p.y > marks.eye.y + 0.03) sum[k] += (c[k] / total) * best; }
     if (p.y < marks.eye.y - 0.008 || p.y > marks.eye.y + 0.03) sum[3] += best;
     seen[id * 4 + 3] = best;
@@ -136,6 +168,8 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
 
     // Lift the baked shadow along the nose.
     paint(i, [238, 208, 196], 0.5 * smoothstep(0.004, 0.009, ax) * smoothstep(0.022, 0.014, ax) * smoothstep(0.004, -0.008, dy) * smoothstep(nose.y - 0.002, nose.y + 0.008, p.y) * front);
+    const under = Math.hypot(ax - 0.0055, p.y - nose.y + 0.0075);
+    paint(i, [230, 180, 166], 0.6 * smoothstep(0.022, 0.012, Math.hypot(p.x, p.y - nose.y + 0.005)) * smoothstep(0.0028, 0.0048, under) * front);
     const lid = smoothstep(0.028, 0.011, d) * smoothstep(-0.009, 0.005, dy + dx * 0.45) * front;
     paint(i, [172, 66, 72], lid * lerp(0.3, 0.72, smoothstep(-0.008, 0.018, dx)));
     paint(i, [176, 88, 82], 0.4 * smoothstep(0.021, 0.012, d) * smoothstep(-0.006, 0.012, dx) * (1 - smoothstep(-0.01, -0.002, dy)) * front);
@@ -148,6 +182,12 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
     const crease = noise(p.x * 2600 + noise(x * 0.02, y * 0.02) * 2, p.y * 260);
     const tone = lerp(0.86, 1.06, crease) * lerp(0.9, 1.04, smoothstep(0, 0.0065, Math.abs(p.y - mouth.y)));
     paint(i, [196 * tone, 54 * tone, 68 * tone], lips * lerp(0.5, 0.8, smoothstep(0.9, 0.2, oval)));
+
+    const along = (ax - 0.0125) / 0.039, rise = p.y - eye.y - 0.0215 - 0.0022 * Math.sin(clamp(along, 0, 1) * 2.6) + 0.0035 * smoothstep(0.6, 1, along);
+    if (along > -0.12 && along < 1.05 && front > 0.3) {
+      const half = lerp(0.0041, 0.0011, smoothstep(0.25, 1, along)), hairs = noise((ax * 0.8 - rise * 0.9) * 2600, (ax + rise) * 190) * 0.75 + noise(ax * 5200, rise * 900) * 0.25;
+      brow[id] = smoothstep(half * 1.35, half * 0.35, Math.abs(rise) + (hairs - 0.5) * 0.0011) * smoothstep(-0.1, 0.22, along) * smoothstep(1.05, 0.7, along) * lerp(0.6, 1, hairs) * 0.9;
+    }
 
     // Hairline: scalp shadow broken into fine hairs.
     if (p.y > eye.y + 0.015) {
@@ -194,6 +234,9 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
     for (let k = 0; k < 3; k++) { const i = id * 3 + k; data[i] = clamp(lerp(data[i], c[k] * (1 - depth) + (data[i] - broad[i]) * 0.45, w), 0, 255); }
   }
 
+  // Brows: soft, straight and drawn hair by hair over everything else.
+  for (let id = 0; id < size * size; id++) if (brow[id] > 0) paint(id * 3, [96, 48, 38], brow[id]);
+
   const normal = Buffer.alloc(size * size * 3), surface = Buffer.alloc(size * size * 3);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const id = y * size + x, at = (dx: number, dy: number) => { const n = clamp(y + dy, 0, size - 1) * size + clamp(x + dx, 0, size - 1); return done[n] ? height[n] : height[id]; };
@@ -207,63 +250,44 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
 
 /** Repaints both irises of the MakeHuman eye sheet with fibres, limbal ring and a soft pupil. */
 export async function irises(source: string, size = 1024): Promise<sharp.Sharp> {
-  const data = await sharp(source).flatten({ background: '#e4dcd8' }).resize(size, size).raw().toBuffer(), R = 0.148;
+  const data = await sharp(source).flatten({ background: '#e4dcd8' }).resize(size, size).raw().toBuffer(), R = 0.18;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const i = (y * size + x) * 3;
-    for (let c = 0; c < 3; c++) data[i + c] = clamp(data[i + c] * [0.9, 0.86, 0.88][c], 0, 206);
+    for (let c = 0; c < 3; c++) data[i + c] = clamp(data[i + c] * [1, 0.95, 0.96][c], 0, 226);
     for (const [cx, cy] of [[0.2875, 0.7067], [0.7055, 0.297]]) {
       const dx = x / size - cx, dy = y / size - cy, r = Math.hypot(dx, dy) / R, a = Math.atan2(dy, dx);
       if (r > 1.12) continue;
       const fibre = noise(a * 26 + 90, r * 3) * 0.6 + noise(a * 61 + 300, r * 6) * 0.4, ruff = smoothstep(0.62, 0.42, r + (fibre - 0.5) * 0.16);
-      const amber = lerp(0.42, 1.2, fibre) * lerp(1, 1.3, ruff), rim = smoothstep(0.76, 1, r), pupil = smoothstep(0.42, 0.36, r);
-      const base: RGB = [72 * amber, 60 * amber, 56 * amber];
+      const amber = lerp(0.42, 1.2, fibre) * lerp(1, 1.3, ruff), rim = smoothstep(0.76, 1, r), pupil = smoothstep(0.34, 0.27, r);
+      const soft = lerp(0.85, amber, 0.3), base: RGB = [146 * soft, 134 * soft, 110 * soft];
       const k = smoothstep(1.1, 0.95, r);
-      for (let c = 0; c < 3; c++) data[i + c] = clamp(lerp(data[i + c], lerp(lerp(base[c], [30, 14, 10][c], rim * 0.9), 4, pupil), k), 0, 255);
+      for (let c = 0; c < 3; c++) data[i + c] = clamp(lerp(data[i + c], lerp(lerp(base[c], [44, 32, 26][c], rim * 0.55), 10, pupil), k), 0, 255);
     }
   }
   return sharp(data, { raw: { width: size, height: size, channels: 3 } });
 }
 
-/** Four cells of fine hairs, root at the bottom, thinning to separate tips. */
-export async function strandSheet(): Promise<sharp.Sharp> {
+/** Four cells of hair, root at the bottom: full, medium, sparse and single strands. */
+export async function strandSheet(): Promise<{ color: sharp.Sharp; normal: sharp.Sharp }> {
+  const W = 256, H = 2048;
   let paths = '';
-  for (let cell = 0; cell < 4; cell++) for (let k = 0; k < 17; k++) {
-    const x = cell * 128 + 12 + (k / 16) * 104 + (rand() - 0.5) * 6, sway = (rand() - 0.5) * 16, end = clamp(x + (rand() - 0.5) * 26, cell * 128 + 6, cell * 128 + 122), top = 30 + rand() ** 1.5 * 520, tone = Math.round(205 + rand() * 50), w = 2.6 + rand() * 2.6;
-    paths += `<path d="M${x - w} 1024C${x + sway} 700 ${x - sway} 400 ${end} ${top}C${x - sway + w * 1.6} 400 ${x + sway + w * 1.6} 700 ${x + w} 1024Z" fill="rgb(${tone},${tone},${tone})"/>`;
-  }
-  const { data, info } = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="1024">${paths}</svg>`)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  for (let i = 0; i < data.length; i += 4) if (data[i + 3] < 250) { data[i] = data[i + 1] = data[i + 2] = 200; data[i + 3] = Math.max(2, data[i + 3]); }
-  return sharp(data, { raw: info });
-}
-
-/** Follows the hair sheet's own flow: constant U, root to tip in V, one path per connected layer. */
-export function hairGuides(hair: Part, count: number): { path: Vector3[]; normals: Vector3[]; skin: Influence[] }[] {
-  const group = hair.positions.map((_, i) => i), root = (i: number): number => { while (group[i] !== i) i = group[i] = group[group[i]]; return i; };
-  for (const f of hair.faces) for (const v of f) group[root(v)] = root(f[0]);
-  const layers = new Map<number, number[]>();
-  hair.faces.forEach((f, q) => { const r = root(f[0]); (layers.get(r) ?? layers.set(r, []).get(r)!).push(q); });
-  const normal = vertexNormals(hair), out: ReturnType<typeof hairGuides> = [], total = hair.faces.length;
-  for (const faces of layers.values()) {
-    const tris = faces.flatMap((q) => hair.faces[q].slice(2).map((_, k) => [0, k + 1, k + 2].map((c) => ({ v: hair.faces[q][c], u: hair.uvs[hair.uvFaces[q][c] * 2], w: hair.uvs[hair.uvFaces[q][c] * 2 + 1] }))));
-    const us = tris.flat().map((c) => c.u), ws = tris.flat().map((c) => c.w), [ua, ub, wa, wb] = [Math.min(...us), Math.max(...us), Math.min(...ws), Math.max(...ws)];
-    for (let n = Math.round((count * faces.length) / total); n > 0; n--) {
-      const u = lerp(ua, ub, rand()), column = tris.filter((t) => Math.min(...t.map((c) => c.u)) <= u && Math.max(...t.map((c) => c.u)) >= u);
-      const guide = { path: [] as Vector3[], normals: [] as Vector3[], skin: [] as Influence[] };
-      for (let s = 0; s <= 22; s++) {
-        const w = lerp(wb, wa, s / 22);
-        for (const [a, b, c] of column) {
-          const area = (b.u - a.u) * (c.w - a.w) - (b.w - a.w) * (c.u - a.u), x = ((u - a.u) * (c.w - a.w) - (w - a.w) * (c.u - a.u)) / area, y = ((b.u - a.u) * (w - a.w) - (b.w - a.w) * (u - a.u)) / area;
-          if (!(x >= 0 && y >= 0 && x + y <= 1)) continue;
-          const mix = (l: Vector3[]) => l[a.v].clone().multiplyScalar(1 - x - y).addScaledVector(l[b.v], x).addScaledVector(l[c.v], y);
-          guide.path.push(mix(hair.positions)); guide.normals.push(mix(normal).normalize()); guide.skin.push(hair.skin[a.v]);
-          break;
-        }
-      }
-      if (guide.path.length < 8) continue;
-      // Relax the traced line so it flows rather than following every polygon.
-      for (let pass = 0; pass < 6; pass++) guide.path = guide.path.map((p, k, all) => (k && k < all.length - 1 ? p.clone().multiplyScalar(0.5).addScaledVector(all[k - 1], 0.25).addScaledVector(all[k + 1], 0.25) : p));
-      out.push(guide);
+  [230, 120, 48, 8].forEach((count, cell) => {
+    const left = cell * W, hold = (x: number) => clamp(x, left + 6, left + W - 6);
+    const strands = Array.from({ length: count }, (_, k) => ({ k, depth: rand() })).sort((a, b) => a.depth - b.depth);
+    for (const { k, depth } of strands) {
+      // Hairs gather into a few clumps towards the tip; deeper ones are darker.
+      const x = left + 10 + ((k + rand()) / count) * (W - 20), clump = left + W * (0.14 + 0.18 * Math.round(((x - left) / W) * 4)), pull = 0.35 + rand() * 0.45, sway = (rand() - 0.5) * 22, end = hold(lerp(x, clump, pull) + sway * 0.5);
+      const top = 20 + rand() ** 1.3 * 1000, base = H - rand() ** 2.2 * 170, w = 0.9 + rand() * (cell === 3 ? 1.5 : 1.7), tone = Math.round(lerp(96, 236, depth) + (rand() - 0.5) * 34), c1 = hold(x + sway), c2 = hold(lerp(x, end, 0.6) - sway);
+      paths += `<path d="M${x} ${base}C${c1 - w * 1.5} 1400 ${c2 - w * 1.5} 900 ${end} ${top}C${c2 + w * 1.5} 900 ${c1 + w * 1.5} 1400 ${x} ${base}Z" fill="rgb(${tone},${tone},${tone})"/>`;
     }
+  });
+  const { data, info } = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W * 4}" height="${H}">${paths}</svg>`)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  for (let i = 0; i < data.length; i += 4) if (data[i + 3] < 40) { data[i] = data[i + 1] = data[i + 2] = 165; data[i + 3] = Math.max(2, data[i + 3]); }
+  // Rounded relief per strand breaks the highlight up into single hairs.
+  const width = W * 4, normal = Buffer.alloc(width * H * 3);
+  for (let y = 0; y < H; y++) for (let x = 0; x < width; x++) {
+    const at = (d: number) => data[(y * width + clamp(x + d, 0, width - 1)) * 4], nx = clamp((at(-1) - at(1)) / 90, -0.85, 0.85);
+    normal.set([Math.round(nx * 127 + 128), 128, Math.round(Math.sqrt(1 - nx * nx) * 127 + 128)], (y * width + x) * 3);
   }
-  return out;
+  return { color: sharp(data, { raw: info }), normal: sharp(normal, { raw: { width, height: H, channels: 3 } }) };
 }

@@ -206,6 +206,6 @@ export class Player extends Group {
     other.time = (lead.time / lead.getClip().duration) * other.getClip().duration;
     this.mixer.update(dt);
     // Relaxed three-quarter tilt for the menu portrait.
-    if (this.posing) this.head?.rotateZ(0.27).rotateX(-0.17).rotateY(0.24);
+    if (this.posing) this.head?.rotateZ(0.05).rotateX(-0.06).rotateY(0.1);
   }
 }

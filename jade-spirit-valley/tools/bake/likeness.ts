@@ -2,7 +2,8 @@
 import { Euler, Matrix4, Vector3 } from 'three';
 
 /** `at` is the point on the model (x >= 0, metres); `left`/`right` are where the character's left/right copy sits in the picture. */
-export interface Mark { name: string; at: [number, number]; left?: [number, number]; right?: [number, number]; mid?: [number, number]; weight?: number }
+export interface Mark { name: string; at: [number, number]; left?: [number, number]; right?: [number, number]; mid?: [number, number]; weight?: number; /** Slide to the outline of the head at this height instead of using x. */ edge?: boolean }
+export interface Camera { scale: number; x: number; y: number; yaw?: number; pitch?: number }
 
 function solveLinear(A: number[][], b: number[]): number[] {
   const n = b.length, M = A.map((r, i) => [...r, b[i]]);
@@ -17,11 +18,12 @@ function solveLinear(A: number[][], b: number[]): number[] {
 
 export interface Fit { warp(p: Vector3): void; project(p: Vector3): { x: number; y: number }; toEye: Vector3 }
 
-export function fitLikeness(marks: Mark[], surface: (x: number, y: number) => number, stiffness: number, sigma: number): Fit {
-  const base = marks.map((m) => new Vector3(m.at[0], m.at[1], surface(m.at[0], m.at[1]))), move = marks.map(() => new Vector3());
+export function fitLikeness(marks: Mark[], surface: (x: number, y: number) => number, stiffness: number, sigma: number, start: Camera): Fit {
+  const rim = (y: number) => { for (let x = 0.09; x > 0.02; x -= 0.0005) { const z = surface(x, y); if (z > 0.045) return new Vector3(x, y, z); } throw new Error('No outline'); };
+  const base = marks.map((m) => (m.edge ? rim(m.at[1]) : new Vector3(m.at[0], m.at[1], surface(m.at[0], m.at[1])))), move = marks.map(() => new Vector3());
   const centre = new Vector3(0, base.reduce((s, p) => s + p.y, 0) / base.length, base.reduce((s, p) => s + p.z, 0) / base.length);
   // yaw, pitch, roll, log scale, image x, image y
-  let pose = [0.5, -0.25, 0, Math.log(1150), 850, 175];
+  let pose = [start.yaw ?? 0, start.pitch ?? 0, 0, Math.log(start.scale), start.x, start.y];
   const rotation = new Matrix4(), project = (p: Vector3, q = pose) => {
     const v = p.clone().sub(centre).applyMatrix4(rotation.makeRotationFromEuler(new Euler(q[1], q[0], q[2], 'ZXY'))), k = Math.exp(q[3]);
     return { x: q[4] + v.x * k, y: q[5] - v.y * k };

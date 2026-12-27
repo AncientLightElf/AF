@@ -45,7 +45,7 @@ async function start(): Promise<void> {
   player.spell.color = CHARACTERS[chosen()].spell;
   scene.add(player, player.spell);
   // Studio key and rim for the menu portrait; a faint key stays on in play so the face never goes flat.
-  const key = new PointLight(0xfff1ea, 0, 4, 1.6), rim = new PointLight(0xffc9a0, 0, 4, 1.6);
+  const key = new PointLight(0xffdfc0, 0, 4, 1.6), rim = new PointLight(0xffa860, 0, 4, 1.6);
   scene.add(key, rim);
   const input = new DesktopInput(canvas);
   const rig = new ThirdPersonCamera(camera, world.collision);
@@ -57,10 +57,10 @@ async function start(): Promise<void> {
     rig.update(dt, input, player.position, Math.hypot(player.velocity.x, player.velocity.z));
     const studio = rig.portrait ? 1 : 0, right = [Math.cos(rig.yaw), -Math.sin(rig.yaw)], back = [Math.sin(rig.yaw), Math.cos(rig.yaw)];
     const place = (light: PointLight, x: number, y: number, z: number) => light.position.set(player.position.x + right[0] * x + back[0] * z, player.position.y + y, player.position.z + right[1] * x + back[1] * z);
-    place(key, -0.75, 2.05, 1.15);
-    place(rim, 0.8, 2.1, -0.5);
+    place(key, -0.8, 2.0, 1.3);
+    place(rim, 1.15, 1.95, -0.95);
     key.intensity = 0.35 + 3.4 * studio;
-    rim.intensity = 1.5 * studio;
+    rim.intensity = 1.2 * studio;
     world.update(camera, rig.forward, player.position);
     pipeline.render(scene, camera, dt);
   };

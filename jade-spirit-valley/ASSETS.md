@@ -7,7 +7,7 @@ Semua aset yang dibutuhkan game sudah ada di `public/assets/`. **Tidak ada yang 
 | Folder | File | Isi | Asal |
 | --- | --- | --- | --- |
 | `models/` | `cultivator.glb` | Karakter berjubah, 20 tulang, klip `idle` `walk` `run` `jump` `fall` `cast` | Data tubuh, jubah, rambut MakeHuman (CC0) lewat paket `ara3d-data`; animasi dibuat oleh `tools/bake/character.ts` |
-| `models/` | `fox.glb` | Fox Spirit: 88 tulang, 30 mesh terpisah (9 ekor, rambut, telinga, pakaian), klip yang sama | Tubuh dewasa, atasan, rambut MakeHuman (CC0); ekor, telinga, rok, bot, ornamen, dan animasi dari `tools/bake/fox.ts` |
+| `models/` | `fox.glb` | Fox Spirit: 88 tulang, 29 mesh terpisah (9 ekor, rambut, telinga, pakaian), klip yang sama | Tubuh dewasa dan atasan MakeHuman (CC0); rambut, ekor, telinga, rok, bot, ornamen, dan animasi dari `tools/bake/fox.ts` |
 | `models/` | `pines.glb`, `broadleaf.glb` | 4 pinus, 2 pohon daun lebar, 1 semak; 4 LOD | Bentuk prosedural (`trees.ts`), tekstur foto kulit kayu dan daun dari `@dgreenheck/ez-tree` (MIT) |
 | `models/` | `flowers.glb` | 3 bunga | `@dgreenheck/ez-tree` (MIT) |
 | `models/` | `mesa_*`, `pillar_a`, `crag_*`, `float_*`, `boulder_*`, `slab` | Tebing, gunung melayang, batu, anak tangga | Dibuat dari signed distance field (`cliffs.ts`) |
@@ -39,6 +39,7 @@ Situs Poly Haven tidak bisa diakses dari lingkungan tempat project ini dibuat, j
 ## Wajah Fox Spirit
 
 - `tools/bake/portrait.ts` membuat peta wajah 2K (warna, pori, roughness), iris, dan helai rambut.
+- `tools/bake/groom.ts` menumbuhkan rambut dari kulit kepala (belahan tengah, poni, lapisan, helai lepas); warnanya `ROOTS`, `AUBURN`, `ROSE` di `fox.ts`. Proporsi tubuh ada di `sculptFigure`.
 - `tools/bake/likeness.ts` mencocokkan wajah ke `tools/bake/reference/fox-face.png` (potongan gambar referensi): pose kamera dihitung dari titik `MARKS` di `fox.ts`, mesh ditarik ke titik itu, lalu warna wajahnya diproyeksikan ke tekstur.
 - Bentuk wajah diatur di `sculptFace`, riasan di `faceMaps`. Jalankan `npm run bake:fox` setelah mengubahnya.
 - Subsurface scattering ada di `src/player/skin.ts` dan hanya berlaku di game, untuk material berawalan `skin`.

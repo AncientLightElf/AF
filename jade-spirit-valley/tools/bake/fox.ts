@@ -3,15 +3,15 @@ import { readFileSync } from 'node:fs';
 import { CatmullRomCurve3, Quaternion, Vector3 } from 'three';
 import sharp from 'sharp';
 import { clamp, lerp, smoothstep } from '../../src/shared/noise.ts';
-import { KHRMaterialsAnisotropy, KHRMaterialsClearcoat } from '@gltf-transform/extensions';
-import { resample } from '@gltf-transform/functions';
+import { KHRMaterialsClearcoat, KHRMaterialsSpecular } from '@gltf-transform/extensions';
+import { quantize, resample } from '@gltf-transform/functions';
 import { createDocument, loadTexture, writeGLB } from './gltf.ts';
 import { createHuman, DATA, type ExtraBone, type ExtraMotion, type Influence, type Part, type Sculpt } from './human.ts';
 import { fitLikeness, type Fit, type Mark } from './likeness.ts';
-import { faceMaps, hairGuides, irises, refine, strandSheet } from './portrait.ts';
+import { groom, hairline } from './groom.ts';
+import { faceMaps, irises, refine, strandSheet, vertexNormals } from './portrait.ts';
 
 type RGB = [number, number, number];
-const BROW = 'eyebrow004';
 const TAILS = 9, TAIL_BONES = 6, HAIR_BONES = 4, VEIL_BONES = 4, TAU = Math.PI * 2, X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1);
 let seed = 7;
 const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -57,7 +57,7 @@ const sculptFace: Sculpt = (landmark) => {
     p.y += front * throat * (0.0035 * smoothstep(eye.y - 0.015, mouth.y + 0.012, p.y) + 0.0065 * chin);
     p.x += s * 0.0032 * front * bump(ax - 0.046, p.y - mouth.y - 0.014, 0.022, 0.022);
     const eyeZ = front * smoothstep(eye.z - 0.025, eye.z - 0.012, p.z);
-    p.y += eyeZ * (0.0085 * bump(ax - 0.012, p.y - eye.y - 0.019, 0.012, 0.0085) - 0.001 * bump(ax - 0.05, p.y - eye.y - 0.021, 0.012, 0.009));
+    p.y += eyeZ * (0.002 * bump(ax - 0.012, p.y - eye.y - 0.019, 0.012, 0.0085) - 0.001 * bump(ax - 0.05, p.y - eye.y - 0.021, 0.012, 0.009));
     p.y += eyeZ * (-0.0021 * bump(ax - eye.x, p.y - eye.y - 0.006, 0.013, 0.0036) + 0.0013 * bump(ax - eye.x - 0.016, p.y - eye.y, 0.007, 0.006));
     const wide = eyeZ * Math.exp(-((Math.hypot(ax - eye.x, (p.y - eye.y) * 1.3) / 0.021) ** 4));
     p.x += s * (ax - eye.x + 0.002) * 0.13 * wide;
@@ -71,39 +71,59 @@ const sculptFace: Sculpt = (landmark) => {
 };
 /** Points on the sculpted face paired with pixels of the reference portrait. */
 const MARKS: Mark[] = [
-  { name: 'eye inner', at: [0.0135, 1.621], left: [864, 157], right: [832, 167] },
-  { name: 'eye outer', at: [0.0455, 1.6235], left: [892, 147], right: [796, 178] },
-  { name: 'lid upper', at: [0.028, 1.6265], left: [877, 145.5], right: [814, 164] },
-  { name: 'lid lower', at: [0.028, 1.6165], left: [880, 157], right: [813, 178] },
-  { name: 'brow inner', at: [0.011, 1.636], left: [857, 131.5], right: [826, 145], weight: 0.7 },
-  { name: 'brow mid', at: [0.027, 1.6395], left: [871, 128], right: [808, 148], weight: 0.7 },
-  { name: 'brow outer', at: [0.05, 1.634], left: [889, 131], right: [788, 159], weight: 0.6 },
-  { name: 'nose tip', at: [0, 1.589], mid: [873, 184] },
-  { name: 'nose base', at: [0, 1.578], mid: [867, 195] },
-  { name: 'nose wing', at: [0.012, 1.583], left: [876, 189], right: [849, 195], weight: 0.8 },
-  { name: 'lip corner', at: [0.0195, 1.56], left: [889, 212], right: [850, 226] },
-  { name: 'lip top', at: [0, 1.57], mid: [875, 202] },
-  { name: 'lip seam', at: [0, 1.5585], mid: [872, 213] },
-  { name: 'lip bottom', at: [0, 1.546], mid: [872, 229] },
-  { name: 'chin', at: [0, 1.526], mid: [879, 256], weight: 0.7 },
-  { name: 'forehead', at: [0, 1.67], mid: [833, 97], weight: 0.4 },
+  { name: 'eye inner', at: [0.0135, 1.621], left: [490, 549], right: [384, 551] },
+  { name: 'eye outer', at: [0.0455, 1.6235], left: [591, 540], right: [291, 546] },
+  { name: 'lid upper', at: [0.028, 1.6265], left: [540, 512], right: [338, 519] },
+  { name: 'lid lower', at: [0.028, 1.6165], left: [542, 553], right: [335, 562] },
+  { name: 'nose tip', at: [0, 1.589], mid: [440, 630] },
+  { name: 'nose base', at: [0, 1.578], mid: [441, 663] },
+  { name: 'nose wing', at: [0.012, 1.583], left: [483, 645], right: [403, 648], weight: 0.8 },
+  { name: 'lip corner', at: [0.0195, 1.56], left: [504, 729], right: [383, 732] },
+  { name: 'lip top', at: [0, 1.57], mid: [442, 692] },
+  { name: 'lip seam', at: [0, 1.5585], mid: [443, 723] },
+  { name: 'lip bottom', at: [0, 1.546], mid: [444, 762] },
+  { name: 'chin', at: [0, 1.526], mid: [448, 848] },
+  { name: 'jaw', at: [0, 1.542], left: [560, 787], right: [327, 787], edge: true, weight: 0.5 },
+  { name: 'cheek', at: [0, 1.5585], left: [606, 724], right: [285, 724], edge: true, weight: 0.5 },
+  { name: 'cheekbone', at: [0, 1.578], left: [630, 664], right: [263, 664], edge: true, weight: 0.6 },
 ];
 let likeness!: Fit;
 const sculptLikeness: Sculpt = (landmark, surface) => {
-  likeness = fitLikeness(MARKS, surface, 0.35, 0.022);
+  // Marks were measured with the eyes at this height.
+  const rise = landmark('eye.L').y - 1.6219;
+  likeness = fitLikeness(MARKS.map((m) => ({ ...m, at: [m.at[0], m.at[1] + rise] })), surface, 1.6, 0.022, { scale: 2900, x: 440, y: 640, pitch: -0.1 });
   const eye = landmark('eye.L'), shift = eye.clone();
   likeness.warp(shift);
   shift.sub(eye);
+  const chin = landmark('oris01').y - 0.035, back = landmark('head').z;
   return (p, vertex) => {
+    // High jaw corners: one clean line from ear to chin.
+    const corner = Math.exp(-(((Math.abs(p.x) - 0.045) / 0.022) ** 2) - ((p.y - chin - 0.012) / 0.02) ** 2 - ((p.z - back - 0.012) / 0.04) ** 2);
+    p.y += 0.01 * corner; p.x -= Math.sign(p.x) * 0.004 * corner;
+    // Ears lie closer to the head.
+    const ear = Math.abs(p.x) - 0.069;
+    if (ear > 0 && p.y > chin && p.y < eye.y + 0.05) p.x -= Math.sign(p.x) * ear * 0.45;
     // Eyeballs move as a whole so the irises stay round.
     if (vertex >= 13380 && Math.hypot(Math.abs(p.x) - eye.x, p.y - eye.y, p.z - eye.z) < 0.0135) { p.x += Math.sign(p.x) * shift.x; p.y += shift.y; p.z += shift.z; } else likeness.warp(p);
+  };
+};
+/** Narrow shoulders and a defined waist over the slim build. */
+const sculptFigure: Sculpt = (landmark) => {
+  const waist = landmark('root').y + 0.12, neck = landmark('neck01').y;
+  return (p) => {
+    const ax = Math.abs(p.x), s = Math.sign(p.x), torso = smoothstep(0.24, 0.19, ax);
+    const nip = Math.exp(-(((p.y - waist) / 0.085) ** 2)) * torso, hip = Math.exp(-(((p.y - waist + 0.2) / 0.1) ** 2)) * torso;
+    const shoulder = Math.max(smoothstep(0.19, 0.24, ax), smoothstep(0.05, 0.16, ax) * smoothstep(waist + 0.1, waist + 0.28, p.y)) * smoothstep(neck + 0.05, neck, p.y);
+    p.x *= 1 - 0.13 * nip + 0.05 * hip;
+    p.z *= 1 - 0.08 * nip;
+    p.x -= s * 0.02 * shoulder;
   };
 };
 /** Slim adult build: average and slender macro shapes blended. */
 const SLIM = 0.5, BUILD = 'female-young-averagemuscle';
 const paired = (side: string): [string, number][] => [
   ['eyes/_-eye-scale-incr', 0.8], ['eyes/_-eye-corner2-up', 0.25], ['eyes/_-eye-height3-incr', 0.15], ['eyes/_-eye-bag-decr', 0.5],
-  ['cheek/_-cheek-volume-decr', 0.15], ['armslegs/_-hand-scale-decr', 0.35],
+  ['cheek/_-cheek-volume-decr', 0.15], ['armslegs/_-hand-scale-decr', 0.35], ['armslegs/_-upperarm-shoulder-muscle-decr', 0.6], ['armslegs/_-upperarm-fat-decr', 0.4],
 ].map(([name, weight]) => [(name as string).replace('_', side), weight as number]);
 const { J, slot, landmark, proxy, body, assemble } = createHuman([
   ...([['averageweight', 1 - SLIM], ['minweight', SLIM]] as const).flatMap(([mass, share]): [string, number][] => [
@@ -114,8 +134,9 @@ const { J, slot, landmark, proxy, body, assemble } = createHuman([
   ['nose/nose-scale-horiz-decr', 0.5], ['nose/nose-flaring-decr', 0.5], ['nose/nose-width2-decr', 0.3], ['nose/nose-point-width-decr', 0.4], ['nose/nose-volume-decr', 0.3], ['nose/nose-point-up', 0.2],
   ['mouth/mouth-scale-horiz-decr', 0.2], ['mouth/mouth-scale-vert-decr', 0.2], ['mouth/mouth-cupidsbow-incr', 0.3], ['mouth/mouth-trans-backward', 0.2], ['expression/units/asian/mouth-corner-puller', 0.1],
   ['eyebrows/eyebrows-trans-up', 0.4], ['neck/neck-scale-horiz-decr', 0.35], ['neck/neck-scale-depth-decr', 0.25],
+  ['torso/torso-scale-horiz-decr', 0.35], ['torso/torso-muscle-dorsi-decr', 0.5], ['neck/neck-scale-vert-incr', 0.25],
   ...paired('l'), ...paired('r'),
-], extra, [sculptFace, sculptLikeness]);
+], extra, [sculptFigure, sculptFace, sculptLikeness]);
 
 /** Smooth weights along a bone chain; `t` runs from 0 at the first joint to 1 at the end. */
 function chain(names: string[], t: number, root?: string): Influence {
@@ -224,11 +245,11 @@ function buildEars(): { ears: Mesh; tufts: Mesh } {
     };
     ears.grid(12, 12, (u, v) => ({ p: place(1 - u * 2, v * 0.995, 0), color: mix(mix([0.5, 0.33, 0.24], FUR, smoothstep(0, 0.45, v)), [0.45, 0.3, 0.25], smoothstep(0.86, 1, v) * 0.6), skin }));
     ears.grid(12, 12, (u, v) => ({ p: place((u * 2 - 1) * 0.86, v * 0.93, 0.35), color: mix([0.78, 0.4, 0.4], FUR, smoothstep(0.55, 1, Math.abs(u * 2 - 1))), skin }));
-    for (let k = 0; k < 230; k++) {
+    for (let k = 0; k < 520; k++) {
       const rim = k % 5 < 3, h = rim ? rand() * 0.96 : rand() * 0.25, x = rim ? (rand() < 0.5 ? -1 : 1) * between(0.9, 1) : between(-0.85, 0.85);
       const p = place(x, h, rim ? 0.2 : 0.5), up = place(x * 0.7, Math.min(1, h + 0.1), 0.4).sub(p).normalize();
       const out = place(x, h, 1).sub(place(x, h, 0)).normalize();
-      tuft(tufts, p, up.addScaledVector(out, rim ? 0.25 : 0.5).normalize(), out, rim ? between(0.018, 0.034) : between(0.035, 0.065), 0.014, new Vector3(), FUR, FUR, () => skin);
+      tuft(tufts, p, up.addScaledVector(out, rim ? 0.25 : 0.5).normalize(), out, rim ? between(0.016, 0.034) : between(0.035, 0.065), 0.011, new Vector3(), FUR, FUR, () => skin);
     }
   }
   return { ears, tufts };
@@ -272,8 +293,21 @@ const sleeve = kimono.positions.map((_, i) => armShare(kimono.skin[i]) > 0.3);
 const trimmed = kimono.faces.map((f, i) => (f.some((v) => sleeve[v]) || f.every((v) => kimono.positions[v].y > WAIST + 0.05) ? i : -1)).filter((i) => i >= 0);
 const robe: Part = { ...kimono, faces: trimmed.map((i) => kimono.faces[i]), uvFaces: trimmed.map((i) => kimono.uvFaces[i]) };
 
+// Slimmer sleeves, scaled towards the arm they hang on.
+for (const [n, side] of [['L', 1], ['R', -1]] as const) {
+  const bones = ['upperarm01', 'lowerarm01', 'wrist'].map((b) => J(`${b}.${n}`));
+  kimono.positions.forEach((p, i) => {
+    if (p.x * side <= 0) return;
+    const k = smoothstep(0.35, 0.95, armShare(kimono.skin[i]));
+    if (!k) return;
+    let axis = bones[0], best = Infinity;
+    for (const [a, b] of [[bones[0], bones[1]], [bones[1], bones[2].clone().lerp(bones[1], -0.4)]]) { const q = a.clone().lerp(b, clamp(p.clone().sub(a).dot(b.clone().sub(a)) / b.distanceToSquared(a), 0, 1)), d = q.distanceTo(p); if (d < best) { best = d; axis = q; } }
+    p.lerp(axis, k * 0.2 * smoothstep(0.034, 0.055, best));
+  });
+}
+
 const trunk = outline(full.positions.filter((_, i) => armShare(full.skin[i]) < 0.05));
-const waistline = (y: number, angle: number) => trunk(y, angle) + 0.014;
+const waistline = (y: number, angle: number) => trunk(y, angle) + 0.007;
 // Gather the robe under the sash.
 kimono.positions.forEach((p, i) => {
   const loose = smoothstep(WAIST + 0.09, WAIST + 0.2, p.y), reach = Math.hypot(p.x, p.z), cap = waistline(Math.max(p.y, WAIST), Math.atan2(p.x, p.z));
@@ -337,12 +371,12 @@ function buildBoots(): Mesh {
 const gem: RGB = [0.5, 0.01, 0.02], pearl: RGB = [0.85, 0.75, 0.68];
 const DOWN = new Vector3(0, -1, 0);
 
-function tassel(top: Vector3, scale: number, skin: Influence) {
+function tassel(top: Vector3, scale: number, skin: Influence, gilt = false) {
   const at = (d: number) => top.clone().addScaledVector(DOWN, d * scale);
   metal.tube((t) => at(t * 0.05), 0.0014 * scale, 1, GOLD, () => skin);
   jewel.ball(at(0.022), 0.006 * scale, gem, skin).ball(at(0.038), 0.005 * scale, pearl, skin);
   metal.ball(at(0.054), 0.0075 * scale, GOLD, skin, 1.2);
-  jewel.lathe(at(0.056), DOWN, [[0.005, 0], [0.008, 0.012], [0.0095, 0.05], [0.012, 0.085], [0.001, 0.086]].map(([r, h]) => [r * scale, h * scale] as [number, number]), gem, skin);
+  (gilt ? metal : jewel).lathe(at(0.056), DOWN, [[0.005, 0], [0.008, 0.012], [0.0095, 0.05], [0.012, 0.085], [0.001, 0.086]].map(([r, h]) => [r * scale * (gilt ? 0.6 : 1), h * scale] as [number, number]), gilt ? GOLD : gem, skin);
 }
 
 function flower(centre: Vector3, facing: Vector3, size: number, skin: Influence) {
@@ -358,9 +392,9 @@ function flower(centre: Vector3, facing: Vector3, size: number, skin: Influence)
 }
 
 function buildOrnaments() {
-  const root = only('root'), head = only('head'), band = sampled(73, (i) => Math.max(waistline(WAIST + 0.03, (i / 72) * TAU), trunk(WAIST, (i / 72) * TAU)));
-  const smoothBand = (t: number) => { let sum = 0; for (let k = -3; k <= 3; k++) sum += band[(Math.round(t * 72) + k + 144) % 72]; return sum / 7; };
-  const loop = (y: number, gap: number) => (t: number) => { const f = ((t % 1) + 1) % 1, i = f * 72, a = lerp(smoothBand(Math.floor(i) / 72), smoothBand(Math.ceil(i) / 72), i % 1) + gap; return new Vector3(Math.sin(f * TAU) * a, y, Math.cos(f * TAU) * a); };
+  const root = only('root'), head = only('head'), bands = [0, 0.03, 0.06, 0.09].map((h) => sampled(73, (i) => waistline(WAIST + h, (i / 72) * TAU) + 0.004));
+  const ringAt = (t: number, h: number) => { const row = clamp(h / 0.03, 0, 2.999), r = Math.floor(row); let sum = 0; for (let k = -3; k <= 3; k++) { const c = (Math.round(t * 72) + k + 144) % 72; sum += lerp(bands[r][c], bands[r + 1][c], row - r); } return sum / 7; };
+  const loop = (y: number, gap: number) => (t: number) => { const f = ((t % 1) + 1) % 1, i = f * 72, a = lerp(ringAt(Math.floor(i) / 72, y - WAIST), ringAt(Math.ceil(i) / 72, y - WAIST), i % 1) + gap; return new Vector3(Math.sin(f * TAU) * a, y, Math.cos(f * TAU) * a); };
   const waistSkin: Influence = new Map([[slot('root'), 0.6], [slot('spine05'), 0.4]]);
   const sash = new Mesh().grid(72, 6, (u, v) => ({ p: loop(WAIST + v * 0.09, 0.012 + 0.005 * Math.sin(v * Math.PI))(u), uv: [u * 6, 0.5], color: mix(WINE, [0.12, 0.01, 0.02], Math.sin(v * Math.PI)), skin: waistSkin }));
   for (const y of [0, 0.09]) metal.tube(loop(WAIST + y, 0.015), 0.0055, 72, GOLD, () => waistSkin);
@@ -376,27 +410,37 @@ function buildOrnaments() {
   }
 
   const throat = outline(full.positions.filter((p, i) => armShare(full.skin[i]) < 0.02 && p.y > NECK - 0.05));
-  for (const [y, r, color] of [[0.004, 0.0055, GOLD], [-0.008, 0.007, WINE]] as const) (color === GOLD ? metal : jewel)
+  for (const [y, r, color] of [[0.022, 0.0035, GOLD], [0.013, 0.0045, WINE]] as const) (color === GOLD ? metal : jewel)
     .tube((t) => { const a = t * TAU, d = throat(NECK + y + 0.012 * Math.cos(a) * -1, a) + 0.006; return new Vector3(Math.sin(a) * d, NECK + y - 0.012 * Math.cos(a), Math.cos(a) * d); }, r, 40, color, () => new Map([[slot('neck01'), 0.6], [slot('spine01'), 0.4]]));
 
   // Drop earrings hang from the lobes.
   const eyeY = landmark('eye.L').y;
   for (const side of [-1, 1]) {
     const lobe = full.positions.filter((p, i) => p.x * side > 0 && armShare(full.skin[i]) < 0.02 && p.y > eyeY - 0.05 && p.y < eyeY - 0.034).reduce((a, b) => (Math.abs(b.x) > Math.abs(a.x) ? b : a)).clone();
-    // Rest the earring on the hair that covers the ear.
-    lobe.x = side * (0.003 + Math.max(Math.abs(lobe.x), ...hair.positions.filter((p) => p.x * side > 0 && Math.abs(p.y - lobe.y) < 0.02 && Math.abs(p.z - lobe.z) < 0.02).map((p) => Math.abs(p.x) + 0.006)));
-    lobe.z += 0.02;
+    lobe.x += side * 0.016; lobe.z += 0.02;
     metal.tube((t) => lobe.clone().add(new Vector3(0, -0.007 + 0.007 * Math.cos(t * TAU), 0.006 * Math.sin(t * TAU))), 0.0011, 18, GOLD, () => head);
     const drop = lobe.clone().add(new Vector3(0, -0.022, 0));
     metal.tube((t) => drop.clone().add(new Vector3(side * 0.001, 0.009 * Math.cos(t * TAU), 0.0075 * Math.sin(t * TAU))), 0.0011, 18, GOLD, () => head);
     jewel.ball(drop, 0.0052, gem, head);
-    tassel(drop.clone().add(new Vector3(0, -0.009, 0)), 0.36, head);
+    tassel(drop.clone().add(new Vector3(0, -0.009, 0)), 0.75, head, true);
   }
+
+  // Forehead ornament: a lattice bud between two rising wings, with hanging beads.
+  const brow = (x: number, y: number) => { const p = new Vector3(x, eyeY + 0.043 + y, 0), d = p.clone().sub(style.centre); d.z = Math.sqrt(Math.max(1e-6, 0.0092 - d.x * d.x - d.y * d.y)); return style.onHead(d.normalize(), 0.0012); };
+  const wire = (points: [number, number][], r: number) => { const curve = new CatmullRomCurve3(points.map(([x, y]) => new Vector3(x, y, 0))); metal.tube((t) => { const q = curve.getPoint(clamp(t, 0, 1)); return brow(q.x, q.y); }, r, 16, GOLD, () => head); };
+  for (const side of [-1, 1]) {
+    wire([[0, -0.0035], [side * 0.006, -0.004], [side * 0.0115, 0], [side * 0.0155, 0.0055]], 0.00075);
+    wire([[0, -0.0015], [side * 0.006, -0.0015], [side * 0.011, 0.002], [side * 0.0135, 0.0015]], 0.0006);
+    wire([[0, -0.004], [side * 0.0048, 0.002], [side * 0.0042, 0.007], [0, 0.0105]], 0.0006);
+    for (const h of [0, 0.003]) wire([[side * 0.0043, h + 0.0005], [0, h + 0.0045]], 0.00035);
+  }
+  jewel.ball(brow(0, 0.0015), 0.0016, gem, head);
+  for (const [x, y, r] of [[0, -0.0075, 0.0011], [-0.0035, -0.0068, 0.0009], [0.0035, -0.0068, 0.0009], [0, -0.0125, 0.0015]] as const) metal.ball(brow(x, y), r, GOLD, head);
 
   // Hair ornaments sit in front of the fox ears, heavier on one side as in the reference.
   const crown = J('head').clone().add(new Vector3(0, 0.055, 0.042));
   for (const [side, scale] of [[-1, 1], [1, 0.72]] as const) {
-    const at = crown.clone().add(new Vector3(side * 0.083, 0.03, 0.005));
+    const at = crown.clone().add(new Vector3(side * 0.098, 0.036, 0.004));
     flower(at, new Vector3(side, 0.25, 0.45), 0.036 * scale, head);
     flower(at.clone().add(new Vector3(-side * 0.014, 0.04, 0.012)), new Vector3(side, 0.7, 0.5), 0.022 * scale, head);
     for (let k = 0; k < 5; k++) {
@@ -404,7 +448,7 @@ function buildOrnaments() {
       metal.tube((t) => at.clone().addScaledVector(tip, t).add(new Vector3(0, 0.012 * Math.sin(t * 3), 0)), 0.0013, 5, GOLD, () => head);
       jewel.ball(at.clone().add(tip).add(new Vector3(0, 0.002, 0)), 0.0042, k % 2 ? gem : pearl, head);
     }
-    for (let k = 0; k < 3; k++) tassel(at.clone().add(new Vector3(side * 0.008, -0.022, -0.02 + k * 0.012)), 0.62 * scale, head);
+    for (let k = 0; k < 3; k++) tassel(at.clone().add(new Vector3(side * 0.008, -0.022, -0.02 + k * 0.012)), 0.62 * scale, head, true);
   }
   return sash;
 }
@@ -465,13 +509,12 @@ const island = (() => {
   return new Set(full.faces.filter((_, i) => find(full.uvFaces[i][0]) === target));
 })();
 const isFace = (f: number[]) => island.has(f) && isHead(f) && f.every((v) => full.positions[v].z > FACE_BACK && full.positions[v].y > landmark('eye.L').y - 0.13);
-const SKIN_TINT: RGB = [1.02, 0.985, 1.1];
+const SKIN_TINT: RGB = [1.07, 1.06, 1.14];
+const ROOTS: RGB = [0.035, 0.007, 0.007], AUBURN: RGB = [0.29, 0.036, 0.028], ROSE: RGB = [0.6, 0.2, 0.17];
 const hands = select((f) => f.some((v) => handShare(v) > 0.35));
 
-const hair = proxy('hair_culturalibre_hair_01');
 const hairBones = sampled(HAIR_BONES, (k) => `hair${k + 1}`), hairTop = J('hair1').y, CHIN = J('head').y - 0.09;
 const hairSkin = (y: number): Influence => (y < hairTop ? chain(hairBones, (hairTop - y) / (HAIR_BONES * 0.15), 'head') : only('head'));
-hair.positions.forEach((p, i) => { hair.skin[i] = hairSkin(p.y); });
 /** Nearest cloth in front of (or behind) a point, for hair to lie on. */
 function drape(p: Vector3, front: boolean): number {
   let z = front ? -1 : 1;
@@ -479,15 +522,6 @@ function drape(p: Vector3, front: boolean): number {
   return Math.abs(z) === 1 ? p.z : z;
 }
 
-const brows = proxy(`eyebrows_${BROW}`);
-for (const side of [-1, 1]) {
-  // Straight, slim brows with a soft inner end.
-  const own = brows.positions.filter((p) => p.x * side > 0), mid = own.reduce((a, p) => a.addScaledVector(p, 1 / own.length), new Vector3()), turn = -side * 0.13;
-  for (const p of own) {
-    const x = p.x - mid.x, y = (p.y - mid.y) * 0.82;
-    p.set(mid.x + x * Math.cos(turn) - y * Math.sin(turn), mid.y + 0.0015 + x * Math.sin(turn) + y * Math.cos(turn), p.z + 0.0007);
-  }
-}
 const eyeball = landmark('eye.L'), lashes = proxy('eyelashes_eyelashes02');
 // Lower lashes are only hinted at in the skin map.
 const upper = lashes.faces.map((f, i) => (f.some((v) => lashes.positions[v].y > eyeball.y + 0.001) ? i : -1)).filter((i) => i >= 0);
@@ -496,68 +530,41 @@ const eyes = proxy('eyes_high-poly');
 // The transparent cornea shell is replaced by a clearcoat; lids cast a soft shadow on the eyeball.
 const solid = eyes.uvFaces.map((f, i) => (f.every((t) => eyes.uvs[t * 2] > 0.84 && eyes.uvs[t * 2 + 1] < 0.16) ? -1 : i)).filter((i) => i >= 0);
 eyes.faces = solid.map((i) => eyes.faces[i]); eyes.uvFaces = solid.map((i) => eyes.uvFaces[i]);
-eyes.colors = eyes.positions.map((p) => { const k = lerp(1, 0.42, smoothstep(0.001, 0.0065, p.y - eyeball.y)) * lerp(1, 0.6, smoothstep(0.007, 0.013, Math.abs(Math.abs(p.x) - eyeball.x))); return [k, k * 0.97, k * 0.96]; });
+eyes.colors = eyes.positions.map((p) => { const k = lerp(0.9, 0.3, smoothstep(-0.001, 0.0062, p.y - eyeball.y)) * lerp(1, 0.6, smoothstep(0.007, 0.013, Math.abs(Math.abs(p.x) - eyeball.x))); return [k, k * 0.97, k * 0.96]; });
 
 function buildFace() {
   const low = landmark('oris01'), high = landmark('oris05'), mid = full.positions.filter((p) => Math.abs(p.x) < 0.006 && p.y < eyeball.y - 0.01 && p.y > high.y + 0.008);
   const nose = mid.reduce((a, b) => (b.z > a.z ? b : a));
-  return faceMaps(refine(select(isFace)), DATA + 'textures/skin_young_asian_female.jpg', SKIN_TINT, { eye: eyeball, mouth: low.add(high).multiplyScalar(0.5), nose, lashes: lashes.positions, hair: hair.positions }, {
-    file: new URL('./reference/fox-face.png', import.meta.url).pathname, corner: [765, 85], fit: likeness,
-    clear: [[812, 100], [850, 97], [860, 112], [864, 127], [890, 129], [899, 150], [905, 178], [906, 215], [898, 240], [886, 254], [838, 251], [817, 236], [803, 208], [792, 183], [790, 158], [809, 140]],
+  return faceMaps(refine(select(isFace)), DATA + 'textures/skin_young_asian_female.jpg', SKIN_TINT, { eye: eyeball, mouth: low.add(high).multiplyScalar(0.5), nose, lashes: lashes.positions, hair: cap.faces.flat().map((v) => cap.positions[v]) }, {
+    file: new URL('./reference/fox-face.png', import.meta.url).pathname, corner: [230, 330], fit: likeness, feather: 24,
+    clear: [[510, 482], [432, 484], [429, 548], [394, 506], [330, 488], [280, 500], [258, 530], [270, 575], [284, 640], [292, 690], [314, 742], [345, 786], [395, 832], [448, 844], [510, 835]],
+    features: [[337, 540, 88, 50], [443, 728, 78, 50], [424, 650, 22, 18]],
   });
 }
 
-/** Strand cards over the hair sheets for volume, plus swept bangs and fine hairs along the hairline. */
+const style = groom({ head: headPart.faces.flat().map((v) => full.positions[v]), eye: eyeball, chin: CHIN, waist: WAIST, drape });
+/** Scalp in hair colour under the roots. */
+const cap: Part = (() => {
+  const part = refine(refine(select((f) => isHead(f) && f.every((v) => full.positions[v].y > eyeball.y - 0.08)))), normal = vertexNormals(part);
+  const under = part.positions.map((p) => p.y - eyeball.y > hairline(Math.atan2(p.x, p.z - style.centre.z)) && Math.abs(p.x) < 0.079);
+  const kept = part.faces.map((f, i) => (f.every((v) => under[v]) ? i : -1)).filter((i) => i >= 0);
+  return { ...part, faces: kept.map((i) => part.faces[i]), uvFaces: kept.map((i) => part.uvFaces[i]), positions: part.positions.map((p, i) => p.clone().addScaledVector(normal[i], 0.0012)), colors: part.positions.map((): RGB => [0.05, 0.008, 0.007]) };
+})();
+
+/** Strand cards along every lock, burgundy at the root and rose at the ends. */
 function buildStrands(): Mesh {
-  const mesh = new Mesh(), head = only('head'), crown = Math.max(...hair.positions.map((p) => p.y)), H = crown - eyeball.y;
-  const strip = (path: Vector3[], normals: Vector3[], skins: Influence[], width: number, wide = 1) => {
-    const cell = Math.floor(rand() * 4) / 4, tone = between(0.6, 1.05), first = mesh.positions.length, last = path.length - 1;
-    path.forEach((p, k) => {
-      const t = k / last, d = path[Math.min(last, k + 1)].clone().sub(path[Math.max(0, k - 1)]).normalize(), across = new Vector3().crossVectors(d, normals[k]).normalize();
-      const w = width * 0.5 * lerp(1, 0.45, t ** 2);
-      for (const s of [-1, 1]) mesh.vertex(p.clone().addScaledVector(across, s * w), [cell + 0.004 + ((s + 1) / 2) * 0.242 * wide, 0.01 + t * 0.95], [tone, tone, tone], skins[k], normals[k].clone().addScaledVector(across, s * 0.35).normalize());
+  const mesh = new Mesh();
+  for (const lock of style.locks) {
+    const cell = lock.density / 4, first = mesh.positions.length, last = lock.path.length - 1, flip = rand() < 0.5 ? 1 : 0, from = last > 30 ? 0.07 : 0.03, warm = between(0, 0.1);
+    let before: Vector3 | undefined;
+    lock.path.forEach((p, k) => {
+      const t = k / last, d = lock.path[Math.min(last, k + 1)].clone().sub(lock.path[Math.max(0, k - 1)]).normalize(), across = new Vector3().crossVectors(d, lock.normals[k]).normalize(), w = lock.width * 0.5 * [0.25, 0.7, 0.95, 1][Math.min(k, 3)] * lerp(1, 0.6, t ** 3) * lerp(1.4, 1, smoothstep(CHIN - 0.08, eyeball.y + 0.03, p.y));
+      if (before && across.dot(before) > 0) across.lerp(before, 0.5).normalize();
+      before = across;
+      const fade = smoothstep(eyeball.y + 0.02, WAIST + 0.12, p.y), color = mix(mix(ROOTS, AUBURN, clamp(smoothstep(0, 0.09, p.distanceTo(lock.path[0])) + warm, 0, 1)), ROSE, clamp(fade * 0.95 + lock.tint * smoothstep(0.3, 1, t), 0, 1)).map((c) => c * lock.tone) as RGB;
+      for (const s of [0, 1]) mesh.vertex(p.clone().addScaledVector(across, (s * 2 - 1) * w), [cell + 0.004 + (s === flip ? 0 : 0.242), lerp(from, 0.993, t)], color, hairSkin(p.y), lock.normals[k].clone().addScaledVector(across, (s * 2 - 1) * 0.45).normalize());
     });
     for (let k = 0; k < last; k++) mesh.faces.push([first + k * 2, first + k * 2 + 1, first + k * 2 + 3, first + k * 2 + 2]);
-  };
-  for (const g of hairGuides(hair, 760)) {
-    const lift = between(0.0008, 0.007), phase = rand() * TAU, wave = between(0.002, 0.007);
-    const cut = g.path.findIndex((p) => p.y < CHIN + 0.01), top = cut < 0 ? g.path : g.path.slice(0, cut);
-    if (top.length < 4) continue;
-    const path = top.map((p, k) => p.clone().addScaledVector(g.normals[k], lift)), normals = g.normals.slice(0, path.length);
-    if (cut >= 0) {
-      // Below the chin the lock leaves the short source style and falls to the waist, in front or behind the shoulder.
-      const from = path[path.length - 1], front = from.z > 0.035, end = front ? new Vector3(from.x * 0.82 + between(-0.012, 0.012), WAIST + between(0.1, 0.24), 0) : new Vector3(from.x * 1.2 + between(-0.02, 0.02), WAIST + between(-0.06, 0.14), 0);
-      const fall = sampled(18, (k) => {
-        const t = (k + 1) / 18, p = new Vector3(lerp(from.x, end.x, smoothstep(0, 1, t)), lerp(from.y, end.y, t), from.z), cloth = drape(p, front);
-        return p.setZ(front ? Math.max(cloth, lerp(from.z, cloth, smoothstep(0, 0.45, t))) + 0.007 + lift : Math.min(cloth, lerp(from.z, cloth, smoothstep(0, 0.45, t))) - 0.007 - lift);
-      });
-      for (let pass = 0; pass < 5; pass++) for (let k = 0; k < 17; k++) fall[k].z = ((k ? fall[k - 1].z : from.z) + fall[k].z * 2 + fall[k + 1].z) / 4;
-      fall.forEach((p, k) => { const t = (k + 1) / 18; p.x += Math.sin(t * 6 + phase) * wave * t; p.z += (front ? 1 : -1) * Math.abs(Math.cos(t * 5 + phase)) * wave * 0.6 * t; path.push(p); normals.push(new Vector3(p.x * 3, 0.1, front ? 1 : -1).normalize()); });
-    }
-    strip(path, normals, path.map((p) => hairSkin(p.y)), between(0.011, 0.02));
-  }
-
-  const shell = [...headPart.faces.flat().map((v) => full.positions[v]), ...hair.positions].filter((p) => p.z > 0 && p.y > eyeball.y - 0.16);
-  const surface = (x: number, y: number) => { let z = -1; for (const p of shell) if (Math.abs(p.x - x) < 0.009 && Math.abs(p.y - y) < 0.009 && p.z > z) z = p.z; return z < 0 ? 0.06 : z; };
-  const sweep = (points: [number, number][], lift: number, bow: number, width: number, wide = 1) => {
-    const curve = new CatmullRomCurve3(points.map(([x, y]) => new Vector3(x, eyeball.y + y, 0))), raw = curve.getPoints(24);
-    const z = raw.map((p) => surface(p.x, p.y)), soft = z.map((_, k) => { let s = 0, n = 0; for (let d = -5; d <= 5; d++) if (z[k + d] !== undefined) { s += z[k + d]; n++; } return Math.max(z[k] - 0.003, s / n); });
-    const path = raw.map((p, k) => p.setZ(soft[k] - 0.006 * Math.max(0, 1 - k / 2) + lift * Math.min(1, k / 4) + bow * Math.sin((k / 24) * Math.PI)));
-    strip(path, path.map((p) => new Vector3(p.x * 6, 0.15, 1).normalize()), path.map(() => head), width, wide);
-  };
-  const part = -0.016;
-  for (const side of [-1, 1]) {
-    for (let k = 0; k < 34; k++) {
-      const s = k / 34, j = () => between(-0.004, 0.004), reach = between(0.85, 1.12);
-      sweep([
-        [part + side * (0.003 + s * 0.03) + j() * 0.4, H * lerp(0.8, 0.88, s)], [part + side * lerp(0.026, 0.05, s) + j() * 0.5, H * 0.62 - s * 0.006],
-        [side * lerp(0.053, 0.072, s) + j(), H * 0.28 + j()], [side * lerp(0.064, 0.08, s) + j(), -0.022 * reach + j()], [side * lerp(0.062, 0.08, s) + j() * 1.6, -0.075 * reach + j() * 3],
-      ], between(0.002, 0.007), between(0.002, 0.008), between(0.0045, 0.0085));
-    }
-    for (let k = 0; k < 10; k++) {
-      const s = k / 10;
-      sweep([[part + side * between(0.002, 0.012), H * 0.76], [part + side * lerp(0.012, 0.03, s), H * 0.5], [side * lerp(0.022, 0.052, s), H * 0.2], [side * lerp(0.044, 0.064, s), between(-0.02, 0)], [side * lerp(0.054, 0.068, s), between(-0.07, -0.03)]], 0.003, 0.004, between(0.0014, 0.0026), 0.4);
-    }
   }
   return mesh;
 }
@@ -605,9 +612,9 @@ const diffuse = (group: string, id: string) => catalog[group].find((x: { id: str
 const cloth = (name: string, roughness: number) => doc.createMaterial(name).setRoughnessFactor(roughness).setMetallicFactor(0);
 const cutout = (name: string, cutoff: number) => doc.createMaterial(name).setMetallicFactor(0).setDoubleSided(true).setAlphaMode('MASK').setAlphaCutoff(cutoff);
 
-const silk = doc.createExtension(KHRMaterialsAnisotropy).createAnisotropy().setAnisotropyStrength(0.6).setAnisotropyRotation(Math.PI / 2);
+const gloss = doc.createExtension(KHRMaterialsSpecular).createSpecular().setSpecularFactor(0.35).setSpecularColorFactor([1, 0.62, 0.5]);
 const cornea = doc.createExtension(KHRMaterialsClearcoat).createClearcoat().setClearcoatFactor(1).setClearcoatRoughnessFactor(0.03);
-const face = await buildFace();
+const face = await buildFace(), hairSheet = await strandSheet();
 const materials = {
   skin: cloth('skin', 0.5).setBaseColorTexture(await loadTexture(doc, 'skin_color', DATA + 'textures/skin_young_asian_female.jpg', 1024, (s) => s.linear(SKIN_TINT, [0, 0, 0]))),
   face: cloth('skin_face', 1).setBaseColorTexture(await texture('face_color', face.color)).setNormalTexture(await texture('face_normal', face.normal)).setNormalScale(0.55)
@@ -619,11 +626,10 @@ const materials = {
   veil: cloth('veil', 0.5).setDoubleSided(true).setAlphaMode('BLEND').setBaseColorFactor([0.62, 0.02, 0.035, 0.6]),
   fur: cutout('fur', 0.4).setEmissiveFactor([0.08, 0.06, 0.06]).setRoughnessFactor(0.9).setBaseColorTexture(await texture('fur_strands', await strands())),
   ear: cloth('ear', 0.9).setDoubleSided(true),
-  strands: cutout('hair_strands', 0.35).setRoughnessFactor(0.4).setBaseColorFactor([0.017, 0.0125, 0.013, 1]).setBaseColorTexture(await texture('hair_strands', await strandSheet())).setExtension('KHR_materials_anisotropy', silk),
-  hair: cutout('hair', 0.45).setRoughnessFactor(0.62).setBaseColorFactor([0.02, 0.016, 0.017, 1]).setBaseColorTexture(await tex('hair_culturalibre_hair_01.png')),
+  strands: cutout('hair_strands', 0.35).setRoughnessFactor(0.55).setBaseColorTexture(await texture('hair_strands', hairSheet.color)).setNormalTexture(await texture('hair_strands_normal', hairSheet.normal)).setNormalScale(0.9).setExtension('KHR_materials_specular', gloss),
+  hair: cloth('hair', 1),
   eyes: cloth('eyes', 0.35).setBaseColorTexture(await texture('eyes', await irises(`${DATA}textures/${diffuse('eyes', 'brown')}`))).setExtension('KHR_materials_clearcoat', cornea),
-  brows: cloth('brows', 0.8).setAlphaMode('BLEND').setBaseColorTexture(await tex(diffuse('eyebrows', BROW), 1024)).setBaseColorFactor([0.1, 0.07, 0.065, 0.4]),
-  lashes: cutout('lashes', 0.3).setRoughnessFactor(0.8).setBaseColorTexture(await tex(diffuse('eyelashes', 'eyelashes02'), 1024)).setBaseColorFactor([0.05, 0.03, 0.03, 1]),
+  lashes: cutout('lashes', 0.5).setRoughnessFactor(0.8).setBaseColorTexture(await tex(diffuse('eyelashes', 'eyelashes02'), 1024)).setBaseColorFactor([0.045, 0.014, 0.011, 1]),
   gold: doc.createMaterial('gold').setRoughnessFactor(0.3).setMetallicFactor(0.85),
   jewel: cloth('jewel', 0.35).setDoubleSided(true),
 };
@@ -632,7 +638,7 @@ const materials = {
 const shoes = proxy('shoes_shoes03');
 // Only the part framed by the collar sits proud of the skin; the rest tucks under the robe.
 const collar = (p: Vector3) => 0.022 + 0.07 * clamp((p.y - WAIST - 0.15) / (NECK - WAIST - 0.15), 0, 1);
-const undershirt = fitted((p) => lerp(0.004, -0.012, smoothstep(0, 0.03, Math.abs(p.x) - collar(p))), () => IVORY, (p, v) => p.y > WAIST - 0.08 && p.y < NECK - 0.004 && !kimono.deleted.includes(v) && armShare(full.skin[v]) < 0.2);
+const undershirt = fitted((p) => lerp(0.004 + 0.007 * smoothstep(NECK - 0.07, NECK - 0.02, p.y), -0.012, smoothstep(0, 0.03, Math.abs(p.x) - collar(p))), () => IVORY, (p, v) => p.y > WAIST - 0.08 && p.y < NECK + 0.006 && (!kimono.deleted.includes(v) || p.y > NECK - 0.05) && armShare(full.skin[v]) < 0.2);
 const leggings = fitted(() => 0.004, () => WINE, (p, v) => p.y < WAIST + 0.04 && p.y > KNEE - 0.2 && armShare(full.skin[v]) < 0.02);
 shoes.colors = shoes.positions.map(() => LEATHER);
 
@@ -641,9 +647,9 @@ assemble('fox', doc, [
   ['face', face.part, materials.face], ['neck', refine(select((f) => isHead(f) && !isFace(f))), materials.skin], ['hands', hands, materials.skin], ['hair_strands', buildStrands(), materials.strands], ['undershirt', undershirt, materials.fitted], ['leggings', leggings, materials.fitted], ['robe', robe, materials.robe],
   ['skirt', buildSkirt(HEM + 0.035, 0.013, 0.07, 24, RED), materials.skirt], ['underskirt', buildSkirt(HEM, 0.005, 0.062, 24, IVORY), materials.skirt],
   ['sash', sash, materials.fitted], ['boots', buildBoots(), materials.boots], ['shoes', shoes, materials.boots], ['veils', buildVeils(), materials.veil],
-  ['hair', hair, materials.hair], ['eyes', eyes, materials.eyes], ['brows', brows, materials.brows], ['lashes', lashes, materials.lashes],
+  ['hair_cap', cap, materials.hair], ['eyes', eyes, materials.eyes], ['lashes', lashes, materials.lashes],
   ['ears', ears, materials.ear], ['ear_tufts', tufts, materials.fur], ['ornaments', metal, materials.gold], ['jewels', jewel, materials.jewel],
   ...sampled(TAILS, (i) => [`tail_${i + 1}`, buildTail(i), materials.fur] as [string, Part, typeof materials.fur]),
 ], motion);
-await doc.transform(resample({ tolerance: 3e-4 }));
+await doc.transform(resample({ tolerance: 3e-4 }), quantize({ pattern: /^(NORMAL|TEXCOORD|COLOR|WEIGHTS)/, quantizeTexcoord: 14 }));
 await writeGLB(doc, 'fox.glb', false);

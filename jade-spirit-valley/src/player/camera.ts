@@ -26,7 +26,7 @@ export class ThirdPersonCamera {
     if (this.portrait) {
       const wide = this.camera.aspect > 1.1, distance = wide ? 0.92 : 1.5, side = wide ? 0.17 : 0;
       this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-      this.camera.position.set(target.x, target.y + (wide ? 1.555 : 1.5), target.z).addScaledVector(this.forward, -distance);
+      this.camera.position.set(target.x, target.y + (wide ? 1.59 : 1.54), target.z).addScaledVector(this.forward, -distance);
       this.camera.position.x -= Math.cos(this.yaw) * side;
       this.camera.position.z += Math.sin(this.yaw) * side;
       this.camera.rotation.set(wide ? -0.02 : -0.1, this.yaw, 0, 'YXZ');
