@@ -1,0 +1,54 @@
+# Daftar aset
+
+Semua aset yang dibutuhkan game sudah ada di `public/assets/`. **Tidak ada yang wajib diunduh.**
+
+## Yang sudah termasuk
+
+| Folder | File | Isi | Asal |
+| --- | --- | --- | --- |
+| `models/` | `cultivator.glb` | Karakter berjubah, 20 tulang, klip `idle` `walk` `run` `jump` `fall` | Data tubuh, jubah, rambut MakeHuman (CC0) lewat paket `ara3d-data`; animasi dibuat oleh `tools/bake/character.ts` |
+| `models/` | `pines.glb`, `broadleaf.glb` | 4 pinus, 2 pohon daun lebar, 1 semak; 4 LOD | Bentuk prosedural (`trees.ts`), tekstur foto kulit kayu dan daun dari `@dgreenheck/ez-tree` (MIT) |
+| `models/` | `flowers.glb` | 3 bunga | `@dgreenheck/ez-tree` (MIT) |
+| `models/` | `mesa_*`, `pillar_a`, `crag_*`, `float_*`, `boulder_*`, `slab` | Tebing, gunung melayang, batu, anak tangga | Dibuat dari signed distance field (`cliffs.ts`) |
+| `models/` | `pavilion.glb`, `bridge.glb` | Paviliun kayu dan jembatan | Geometri dari `architecture.ts`, tekstur Poly Haven / ambientCG (CC0) lewat `aframe-enviropacks` |
+| `textures/` | `grass` `moss` `dirt` `rock` `lichen` (`_color`, `_normal`) | PBR terrain, 1K | Poly Haven (CC0) dan `ez-tree` (MIT) |
+| `textures/` | `water_normal.png`, `noise.png` | Riak air, noise | `textures.ts` |
+| `terrain/` | `height.u16`, `mask.rgba` | Heightmap 1025² tererosi, mask jalur/rumput/pantai | `terrain.ts` |
+
+Lisensi di atas adalah yang tercantum pada paket sumbernya. Periksa ulang sebelum rilis komersial.
+
+## Upgrade opsional ke aset photoscan
+
+Tebing dan pohon saat ini prosedural dengan tekstur foto. Aset scan akan menaikkan detail jarak dekat.
+Situs Poly Haven tidak bisa diakses dari lingkungan tempat project ini dibuat, jadi cari sendiri di
+<https://polyhaven.com/models> (CC0), unduh sebagai glTF, lalu ekspor satu GLB dari Blender ke `public/assets/models/`.
+
+| Ganti | Cari | Simpan sebagai | Node wajib di GLB |
+| --- | --- | --- | --- |
+| Batu besar | "boulder", "rock" | `boulder_a.glb` … `boulder_d.glb` | `boulder_a_lod0`, `boulder_a_lod1` (radius sekitar 1 m, pusat di tengah) |
+| Tebing dekat | "cliff", "rock face" | `crag_a.glb`, `crag_b.glb` | `crag_a_lod0`, `crag_a_lod1` (sekitar 34 × 16 × 18 m, dasar di y = 0) |
+| Pinus | "pine", "fir" | `pines.glb` | `pine_a_wood_lod0..3`, `pine_a_leaf_lod0..3`, sama untuk `pine_b` `pine_c` `pine_d` |
+| Paviliun | Sketchfab atau buatan sendiri | `pavilion.glb` | mesh bebas, plus mesh `collider` sederhana |
+| Karakter | Karakter ber-rig, mis. dengan klip Mixamo | `cultivator.glb` | klip `idle` `walk` `run` `jump` `fall`, tanpa root motion, menghadap +Z |
+
+- Batu dan tebing diwarnai material triplanar di `src/render/surface.ts`, jadi hanya bentuk mesh yang dipakai. Atribut `COLOR_0` diisi ambient occlusion, putih bila tidak ada.
+- Mesh pohon juga butuh `COLOR_0`; tulis putih bila tidak ada.
+- Unduh hanya dari sumber yang lisensinya mengizinkan. Nama file bisa diubah di `MODEL_FILES`, `src/core/assets.ts`.
+
+## Membuat ulang aset
+
+Butuh Node 22.18 atau lebih baru.
+
+```bash
+npm run bake:sources
+```
+
+```bash
+npm run bake
+```
+
+Setelah mengubah `src/shared/layout.ts` (sungai, jalur, posisi danau), jalankan:
+
+```bash
+npm run bake:terrain
+```

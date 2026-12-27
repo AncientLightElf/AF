@@ -1,0 +1,88 @@
+import { NoToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Timer, WebGLRenderer } from 'three';
+import { loadAssets } from './core/assets.ts';
+import { DesktopInput } from './core/input.ts';
+import { detectQuality } from './core/quality.ts';
+import { ThirdPersonCamera } from './player/camera.ts';
+import { Player } from './player/player.ts';
+import { installFog } from './render/atmosphere.ts';
+import { Pipeline } from './render/pipeline.ts';
+import { time } from './render/surface.ts';
+import { World } from './world/world.ts';
+
+const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const canvas = element<HTMLCanvasElement>('view'), overlay = element('overlay'), status = element('status'), enter = element<HTMLButtonElement>('enter');
+
+async function start(): Promise<void> {
+  overlay.classList.add('loading');
+  const quality = detectQuality();
+  const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.toneMapping = NoToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+  const fit = () => {
+    renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixelRatio));
+    renderer.setSize(innerWidth, innerHeight, false);
+  };
+  fit();
+
+  const bar = document.querySelector<HTMLElement>('#progress i')!;
+  const assets = await loadAssets(Math.min(8, renderer.capabilities.getMaxAnisotropy()), (r) => { bar.style.width = `${r * 100}%`; });
+  status.textContent = 'Menumbuhkan hutan…';
+  await new Promise((done) => setTimeout(done, 30));
+
+  const scene = new Scene();
+  scene.fog = installFog();
+  const camera = new PerspectiveCamera(52, innerWidth / innerHeight, 0.1, 2400);
+  camera.layers.enable(1);
+  const world = new World(assets, quality, scene, renderer);
+  const player = new Player(assets.models.cultivator, world.collision);
+  scene.add(player);
+  const input = new DesktopInput(canvas);
+  const rig = new ThirdPersonCamera(camera, world.collision);
+  const pipeline = new Pipeline(renderer, quality, assets.textures.noise);
+
+  const frame = (dt: number) => {
+    time.value += dt;
+    player.update(dt, input, rig.yaw);
+    rig.update(dt, input, player.position, Math.hypot(player.velocity.x, player.velocity.z));
+    world.update(camera, rig.forward, player.position);
+    pipeline.render(scene, camera, dt);
+  };
+  addEventListener('resize', () => {
+    fit();
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    pipeline.resize();
+  });
+
+  const pause = (paused: boolean) => {
+    input.enabled = !paused;
+    if (paused) input.release();
+    overlay.classList.toggle('hidden', !paused);
+  };
+  enter.addEventListener('click', () => { pause(false); canvas.focus(); input.lock(); });
+  document.addEventListener('pointerlockchange', () => { if (!input.locked) pause(true); });
+  addEventListener('keydown', (e) => { if (e.code === 'Escape') pause(true); });
+
+  // Compile everything behind the loading screen.
+  frame(1 / 60);
+  overlay.classList.remove('loading');
+  status.textContent = '';
+  enter.hidden = false;
+  enter.focus();
+  if (import.meta.env.DEV) Object.assign(window, { valley: { player, rig, world, frame, renderer, input, camera, pause } });
+
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('manual')) return;
+  const timer = new Timer();
+  timer.connect(document);
+  renderer.setAnimationLoop((now) => {
+    timer.update(now);
+    frame(Math.min(timer.getDelta(), 0.1));
+  });
+}
+
+start().catch((error: unknown) => {
+  console.error(error);
+  overlay.classList.add('loading');
+  status.textContent = `Gagal memuat: ${error instanceof Error ? error.message : String(error)}`;
+});
