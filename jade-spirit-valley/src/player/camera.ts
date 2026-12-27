@@ -14,7 +14,6 @@ export class ThirdPersonCamera {
   private started = false;
   /** Close-up framing for the menu. */
   portrait = false;
-  rise = 0;
 
   constructor(private camera: PerspectiveCamera, private world: CollisionWorld, private sensitivity = 0.0022) {}
 
@@ -25,18 +24,21 @@ export class ThirdPersonCamera {
     this.distance = MathUtils.clamp(this.distance + look.zoom * 0.5, 2, 9);
 
     if (this.portrait) {
-      const wide = this.camera.aspect > 1.1, distance = wide ? 1.55 : 2.1, side = wide ? 0.3 : 0;
+      // Wide screens put the character left of the cards, upright ones above them.
+      const wide = this.camera.aspect > 1, distance = wide ? 2.75 : 3.3, side = wide ? 0.32 * Math.min(1.78, this.camera.aspect) : 0.05;
       this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-      this.camera.position.set(target.x, target.y + (wide ? 1.5 : 1.42) + this.rise, target.z).addScaledVector(this.forward, -distance);
-      this.camera.position.x -= Math.cos(this.yaw) * side;
-      this.camera.position.z += Math.sin(this.yaw) * side;
-      this.camera.rotation.set(wide ? -0.02 : -0.1, this.yaw, 0, 'YXZ');
+      this.camera.position.set(target.x, target.y + (wide ? 1.2 : 1.02), target.z).addScaledVector(this.forward, -distance);
+      this.camera.position.x += Math.cos(this.yaw) * side;
+      this.camera.position.z -= Math.sin(this.yaw) * side;
+      this.camera.rotation.set(0, this.yaw, 0, 'YXZ');
       this.camera.fov = 30;
       this.camera.updateProjectionMatrix();
       this.camera.updateMatrixWorld();
       this.started = false;
       return;
     }
+    // Upright screens see little to the sides, so the view widens and the character moves to the middle.
+    const upright = this.camera.aspect < 1, side = 0.45 * (upright ? 0.25 : 1) * (this.current / 4.8);
     const goal = this.back.set(target.x, target.y + 1.62, target.z);
     if (!this.started) { this.focus.copy(goal); this.started = true; }
     this.focus.x = goal.x; this.focus.z = goal.z;
@@ -49,10 +51,10 @@ export class ThirdPersonCamera {
     const free = Math.max(0.5, this.world.clearance(this.focus, this.back, this.distance + 0.25) - 0.25);
     this.current = free < this.current ? free : this.current + (free - this.current) * (1 - Math.exp(-dt * 5));
     this.camera.position.copy(this.focus).addScaledVector(this.back, this.current);
-    this.camera.position.x += Math.cos(this.yaw) * 0.45 * (this.current / 4.8);
-    this.camera.position.z -= Math.sin(this.yaw) * 0.45 * (this.current / 4.8);
+    this.camera.position.x += Math.cos(this.yaw) * side;
+    this.camera.position.z -= Math.sin(this.yaw) * side;
     this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-    const fov = 52 + MathUtils.smoothstep(speed, 3, 6) * 6;
+    const fov = (upright ? 64 : 52) + MathUtils.smoothstep(speed, 3, 6) * 6;
     if (Math.abs(fov - this.camera.fov) > 0.01) {
       this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-dt * 4));
       this.camera.updateProjectionMatrix();

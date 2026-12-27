@@ -17,12 +17,8 @@ export const MODEL_FILES = {
   mesa_a: 'models/mesa_a.glb', mesa_b: 'models/mesa_b.glb', pillar_a: 'models/pillar_a.glb', crag_a: 'models/crag_a.glb', crag_b: 'models/crag_b.glb',
   float_a: 'models/float_a.glb', float_b: 'models/float_b.glb',
 } as const;
-/** Playable characters; `spell` tints the cast effect, `rise` lifts the menu portrait for a taller figure. Each GLB needs the clips idle, walk, run, jump, fall and cast. */
-export const CHARACTERS = {
-  fox: { file: 'models/fox.glb', spell: 0x8a20ff, rise: 0 },
-  cultivator: { file: 'models/cultivator.glb', spell: 0x18d088, rise: 0 },
-} as const;
-export type CharacterName = keyof typeof CHARACTERS;
+/** The playable character; `lite` is the phone version. ASSETS.md lists the clips and bones it needs. */
+export const CHARACTER = { file: 'models/fox.glb', lite: 'models/fox-lite.glb', spell: 0x8a20ff } as const;
 export type ModelName = keyof typeof MODEL_FILES;
 
 const TEXTURE_FILES = {
@@ -40,8 +36,8 @@ export interface Assets {
   maskMap: DataTexture;
 }
 
-export const loadCharacter = (name: CharacterName): Promise<GLTF> =>
-  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(BASE + CHARACTERS[name].file);
+export const loadCharacter = (lite: boolean, onProgress: (ratio: number) => void): Promise<GLTF> =>
+  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(BASE + CHARACTER[lite ? 'lite' : 'file'], (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); });
 
 async function binary(path: string): Promise<ArrayBuffer> {
   const res = await fetch(BASE + path);

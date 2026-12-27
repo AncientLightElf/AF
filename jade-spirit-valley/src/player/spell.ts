@@ -44,7 +44,7 @@ export class Spell extends Points<BufferGeometry, ShaderMaterial> {
     };
   }
 
-  set color(value: number) { this.material.uniforms.uColor.value.set(value); }
+  get color(): Color { return this.material.uniforms.uColor.value; }
 
   gather(hand: Vector3): void {
     for (let i = 0; i < 3; i++) {

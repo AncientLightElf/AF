@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fuad Alwan · PPIC & Data Analyst</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome 6 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+  <!-- Google Font: Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+  <!-- Chart.js 3 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f5f7fa;
+      color: #1e293b;
+    }
+    #canvas-container {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: -1;
+      pointer-events: none;
+    }
+    /* Hero parallax CSS (cadangan) */
+    .hero-parallax {
+      background-image: url('https://images.unsplash.com/photo-1581091226033-d5c48150dbaa?ixlib=rb-4.0.3&auto=format&fit=crop&w=1920&q=80');
+      background-attachment: fixed;
+      background-position: center;
+      background-repeat: no-repeat;
+      background-size: cover;
+    }
+    @media (max-width: 768px) {
+      .hero-parallax {
+        background-attachment: scroll;
+      }
+    }
+    .corporate-card {
+      background: rgba(255,255,255,0.85);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.5);
+      box-shadow: 0 20px 30px -15px rgba(0,50,100,0.15);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .corporate-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 25px 35px -12px rgba(0,75,150,0.2);
+    }
+    /* WA button fixed */
+    .wa-float {
+      position: fixed;
+      bottom: 25px;
+      right: 25px;
+      background-color: #25D366;
+      color: white;
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      text-align: center;
+      box-shadow: 0 8px 15px rgba(37,211,102,0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      transition: all 0.2s;
+      z-index: 100;
+    }
+    .wa-float:hover {
+      background-color: #20bd5c;
+      transform: scale(1.05);
+      box-shadow: 0 12px 20px rgba(37,211,102,0.4);
+    }
+    /* Profile pic placeholder dengan inisial */
+    .profile-pic {
+      width: 160px;
+      height: 160px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #2c3e50, #4f7aa6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 4rem;
+      font-weight: 600;
+      color: white;
+      border: 4px solid white;
+      box-shadow: 0 15px 25px -10px rgba(0,80,150,0.3);
+    }
+  </style>
+</head>
+<body class="relative">
+
+  <!-- Three.js Canvas Background -->
+  <div id="canvas-container"></div>
+
+  <!-- Tombol WhatsApp kecil di kanan bawah -->
+  <a href="https://wa.me/628990718999" target="_blank" class="wa-float" title="Chat via WhatsApp">
+    <i class="fab fa-whatsapp"></i>
+  </a>
+
+  <!-- Navbar -->
+  <nav class="sticky top-0 z-30 bg-white/70 backdrop-blur-md border-b border-gray-200/60 shadow-sm">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+      <a href="#" class="text-2xl font-bold text-indigo-800">Fuad Alwan</a>
+      <div class="hidden md:flex space-x-8 text-gray-700 font-medium">
+        <a href="#profil" class="hover:text-indigo-700 transition">Profil</a>
+        <a href="#keahlian" class="hover:text-indigo-700 transition">Keahlian</a>
+        <a href="#proyek" class="hover:text-indigo-700 transition">Proyek</a>
+        <a href="#pengalaman" class="hover:text-indigo-700 transition">Pengalaman</a>
+        <a href="#pendidikan" class="hover:text-indigo-700 transition">Pendidikan</a>
+        <a href="#kontak" class="hover:text-indigo-700 transition">Kontak</a>
+      </div>
+      <div class="md:hidden text-gray-600"><i class="fas fa-bars text-xl"></i></div>
+    </div>
+  </nav>
+
+  <!-- Hero Section dengan parallax CSS (gambar latar) -->
+  <section id="profil" class="hero-parallax min-h-screen flex items-center justify-center relative">
+    <div class="absolute inset-0 bg-black/40 backdrop-blur-[2px]"></div>
+    <div class="relative z-10 max-w-6xl mx-auto px-6 w-full">
+      <div class="corporate-card rounded-3xl p-10 md:p-12 flex flex-col md:flex-row items-center gap-10">
+        <!-- Foto profil (placeholder inisial) -->
+        
+            <img src="https://drive.google.com/thumbnail?id=1HgKVLn6y8LtcL3DSqZkPncWviz_nF3Um" alt="Fuad Alwan" class="profile-pic" style="object-fit: cover;">
+      
+        <!-- Keterangan -->
+        <div class="text-center md:text-left">
+          <p class="text-indigo-600 font-semibold text-sm tracking-wider mb-2">PPIC & DATA ANALYST</p>
+          <h1 class="text-4xl md:text-5xl font-bold text-gray-800 mb-3">Fuad Alwan</h1>
+          <p class="text-lg text-gray-600 max-w-2xl leading-relaxed">
+            Berpengalaman 9+ tahun di Production Planning, Inventory Control, dan Warehouse Management. Terbiasa dengan pendekatan data-driven dan automasi sistem berbasis Google Workspace & database.
+          </p>
+          <div class="flex flex-wrap gap-4 mt-6 justify-center md:justify-start">
+            <span class="bg-indigo-50 text-indigo-800 px-4 py-2 rounded-full text-sm flex items-center gap-2"><i class="fas fa-phone-alt"></i> 0856-1989-9700</span>
+            <span class="bg-indigo-50 text-indigo-800 px-4 py-2 rounded-full text-sm flex items-center gap-2"><i class="fas fa-envelope"></i> Alwanfuad3@gmail.com</span>
+            <span class="bg-indigo-50 text-indigo-800 px-4 py-2 rounded-full text-sm flex items-center gap-2"><i class="fas fa-map-marker-alt"></i> Tangerang</span>
+          </div>
+                 </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Keahlian dengan Chart.js -->
+  <section id="keahlian" class="py-20">
+    <div class="max-w-7xl mx-auto px-6">
+      <h2 class="text-3xl md:text-4xl font-bold text-gray-800 mb-2">Keahlian <span class="text-indigo-700">Teknis</span></h2>
+      <div class="w-24 h-1 bg-indigo-600 mb-10"></div>
+      <div class="grid lg:grid-cols-2 gap-10 items-center">
+        <!-- Daftar skill -->
+        <div class="space-y-4">
+          <div class="flex flex-wrap gap-3">
+            <span class="bg-white/70 backdrop-blur-sm border border-gray-200 px-4 py-2 rounded-full text-sm shadow-sm"><i class="fas fa-cubes text-indigo-600 mr-2"></i>Production Planning</span>
+            <span class="bg-white/70 backdrop-blur-sm border border-gray-200 px-4 py-2 rounded-full text-sm shadow-sm"><i class="fas fa-boxes text-indigo-600 mr-2"></i>Inventory Control</span>
+            <span class="bg-white/70 backdrop-blur-sm border border-gray-200 px-4 py-2 rounded-full text-sm shadow-sm"><i class="fas fa-chart-line text-indigo-600 mr-2"></i>Forecasting Material</span>
+            <span class="bg-white/70 backdrop-blur-sm border border-gray-200 px-4 py-2 rounded-full text-sm shadow-sm"><i class="fas fa-database text-indigo-600 mr-2"></i>SQL, Database</span>
+            <span class="bg-white/70 backdrop-blur-sm border border-gray-200 px-4 py-2 rounded-full text-sm shadow-sm"><i class="fab fa-google text-indigo-600 mr-2"></i>AppScript, Spreadsheet</span>
+            <span class="bg-white/70 backdrop-blur-sm border border-gray-200 px-4 py-2 rounded-full text-sm shadow-sm"><i class="fas fa-file-excel text-indigo-600 mr-2"></i>Excel Macro VBA</span>
+            <span class="bg-white/70 backdrop-blur-sm border border-gray-200 px-4 py-2 rounded-full text-sm shadow-sm"><i class="fas fa-chart-pie text-indigo-600 mr-2"></i>Power BI</span>
+            <span class="bg-white/70 backdrop-blur-sm border border-gray-200 px-4 py-2 rounded-full text-sm shadow-sm"><i class="fas fa-arrows-spin text-indigo-600 mr-2"></i>Konversi PPIC</span>
+          </div>
+        </div>
+        <!-- Chart.js -->
+        <div class="bg-white/70 backdrop-blur-sm p-5 rounded-2xl border border-gray-200 shadow-lg">
+          <canvas id="skillChart" width="400" height="300"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Proyek Unggulan -->
+  <section id="proyek" class="py-20 bg-white/40 backdrop-blur-sm">
+    <div class="max-w-7xl mx-auto px-6">
+      <h2 class="text-3xl md:text-4xl font-bold text-gray-800 mb-2">Proyek <span class="text-indigo-700">Unggulan</span></h2>
+      <div class="w-24 h-1 bg-indigo-600 mb-10"></div>
+      <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <!-- Proyek cards (sama seperti sebelumnya) -->
+        <div class="corporate-card rounded-xl p-6">
+          <div class="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center text-indigo-700 text-2xl mb-4"><i class="fas fa-truck-fast"></i></div>
+          <h3 class="text-xl font-bold mb-2">Aplikasi Arrival & Overdue</h3>
+          <p class="text-gray-600 text-sm">Monitoring kedatangan material & peringatan overdue dengan Google Sheets + AppScript, terintegrasi Calendar.</p>
+        </div>
+        <div class="corporate-card rounded-xl p-6">
+          <div class="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center text-indigo-700 text-2xl mb-4"><i class="fas fa-coins"></i></div>
+          <h3 class="text-xl font-bold mb-2">Kalkulator HPP Otomatis</h3>
+          <p class="text-gray-600 text-sm">Excel Macro + database untuk hitung Harga Pokok Produksi (BOM, scrap, yield).</p>
+        </div>
+        <div class="corporate-card rounded-xl p-6">
+          <div class="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center text-indigo-700 text-2xl mb-4"><i class="fas fa-arrow-right-arrow-left"></i></div>
+          <h3 class="text-xl font-bold mb-2">Library Rumus Konversi PPIC</h3>
+          <p class="text-gray-600 text-sm">Koleksi rumus konversi unit, scrap, yield dalam Excel & Python.</p>
+        </div>
+        <div class="corporate-card rounded-xl p-6">
+          <div class="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center text-indigo-700 text-2xl mb-4"><i class="fas fa-calendar-check"></i></div>
+          <h3 class="text-xl font-bold mb-2">Automasi Monitoring Schedule</h3>
+          <p class="text-gray-600 text-sm">AppScript baca jadwal dari Spreadsheet, buat event di Calendar + notifikasi.</p>
+        </div>
+        <div class="corporate-card rounded-xl p-6">
+          <div class="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center text-indigo-700 text-2xl mb-4"><i class="fas fa-people-carry-box"></i></div>
+          <h3 class="text-xl font-bold mb-2">Tracking Material Movement</h3>
+          <p class="text-gray-600 text-sm">Sistem MySQL + antarmuka web untuk lacak perpindahan material real-time.</p>
+        </div>
+        <div class="corporate-card rounded-xl p-6">
+          <div class="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center text-indigo-700 text-2xl mb-4"><i class="fas fa-chart-simple"></i></div>
+          <h3 class="text-xl font-bold mb-2">Dashboard KPI Produksi</h3>
+          <p class="text-gray-600 text-sm">Excel & Power BI untuk monitoring OEE, downtime, output harian.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pengalaman Kerja (ringkas) -->
+  <section id="pengalaman" class="py-20">
+    <div class="max-w-5xl mx-auto px-6">
+      <h2 class="text-3xl md:text-4xl font-bold text-gray-800 mb-2">Pengalaman <span class="text-indigo-700">Kerja</span></h2>
+      <div class="w-24 h-1 bg-indigo-600 mb-10"></div>
+      <div class="space-y-4">
+        <div class="corporate-card rounded-xl p-5 flex items-center gap-4">
+          <i class="fas fa-industry text-indigo-700 text-2xl w-8"></i>
+          <div><h3 class="text-xl font-semibold">PPIC – PT Polyta Global Mandiri</h3><p class="text-indigo-600 text-sm">Mei 2023 – Feb 2026</p></div>
+        </div>
+        <div class="corporate-card rounded-xl p-5 flex items-center gap-4">
+          <i class="fas fa-truck text-indigo-700 text-2xl w-8"></i>
+          <div><h3 class="text-xl font-semibold">PPIC – PT Putra Timur Indonusa</h3><p class="text-indigo-600 text-sm">Jan 2021 – Agu 2022</p></div>
+        </div>
+        <div class="corporate-card rounded-xl p-5 flex items-center gap-4">
+          <i class="fas fa-plane text-indigo-700 text-2xl w-8"></i>
+          <div><h3 class="text-xl font-semibold">Administrator Bonded Zone – PT GMF AeroAsia Tbk</h3><p class="text-indigo-600 text-sm">Mei 2014 – Mar 2020</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pendidikan (point saja) -->
+  <section id="pendidikan" class="py-20 bg-white/40 backdrop-blur-sm">
+    <div class="max-w-5xl mx-auto px-6">
+      <h2 class="text-3xl md:text-4xl font-bold text-gray-800 mb-2">Pendidikan</h2>
+      <div class="w-24 h-1 bg-indigo-600 mb-10"></div>
+      <div class="corporate-card rounded-xl p-8">
+        <ul class="space-y-3 text-gray-700">
+          <li class="flex items-start gap-3"><i class="fas fa-graduation-cap text-indigo-600 mt-1"></i> <span><strong>S1 Manajemen</strong> – Universitas Muhammadiyah Tangerang (2018–2022) · IPK 3.3</span></li>
+          <li class="flex items-start gap-3"><i class="fas fa-file-alt text-indigo-600 mt-1"></i> <span>Skripsi: Pengaruh Kompensasi Finansial dan Kepemimpinan terhadap Turnover Intention (PT GMF AeroAsia Tbk)</span></li>
+          <li class="flex items-start gap-3"><i class="fas fa-certificate text-indigo-600 mt-1"></i> <span>Sertifikasi: TOEIC 400, BNSP Ahli Madya SDM, Pelatihan Managerial</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Kontak -->
+  <section id="kontak" class="py-20">
+    <div class="max-w-5xl mx-auto px-6">
+      <div class="corporate-card rounded-3xl p-10 text-center">
+        <h2 class="text-3xl md:text-4xl font-bold text-gray-800 mb-4">Hubungi Saya</h2>
+        <p class="text-gray-600 mb-8">Silakan hubungi melalui email atau WhatsApp untuk diskusi lebih lanjut.</p>
+        <div class="flex flex-wrap justify-center gap-6">
+          <a href="mailto:Alwanfuad3@gmail.com" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-full text-sm flex items-center gap-2 shadow-lg"><i class="fas fa-envelope"></i> Alwanfuad3@gmail.com</a>
+          <a href="https://wa.me/628990718999" target="_blank" class="bg-green-500 hover:bg-green-600 text-white px-6 py-3 rounded-full text-sm flex items-center gap-2 shadow-lg"><i class="fab fa-whatsapp"></i> 0899-0718-999</a>
+        </div>
+        <div class="flex justify-center gap-5 mt-8 text-indigo-600 text-2xl">
+          <a href="#" class="hover:text-indigo-800"><i class="fab fa-linkedin"></i></a>
+          <a href="#" class="hover:text-indigo-800"><i class="fab fa-github"></i></a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="bg-white/70 border-t border-gray-200 py-6 text-center text-gray-500 text-sm">
+    <p>© 2025 Fuad Alwan – PPIC & Data Analyst</p>
+  </footer>
+
+  <!-- Script Three.js (diperkuat) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.126.0/build/three.module.js"
+      }
+    }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf0f4fa);
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.z = 20;
+    camera.position.y = 3;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+    // Pencahayaan
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    scene.add(ambientLight);
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    dirLight.position.set(1, 2, 5);
+    scene.add(dirLight);
+
+    // Partikel lebih banyak dan terang
+    const particlesGeometry = new THREE.BufferGeometry();
+    const particlesCount = 600;
+    const posArray = new Float32Array(particlesCount * 3);
+    for(let i = 0; i < particlesCount * 3; i += 3) {
+      posArray[i] = (Math.random() - 0.5) * 60;
+      posArray[i+1] = (Math.random() - 0.5) * 30;
+      posArray[i+2] = (Math.random() - 0.5) * 40 - 10;
+    }
+    particlesGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+    const particlesMaterial = new THREE.PointsMaterial({
+      size: 0.15,
+      color: 0x4a7db5,
+      transparent: true,
+      opacity: 0.25
+    });
+    const particlesMesh = new THREE.Points(particlesGeometry, particlesMaterial);
+    scene.add(particlesMesh);
+
+    // Tambah beberapa bentuk transparan
+    const geomBox = new THREE.BoxGeometry(1.5,1.5,1.5);
+    const matBox = new THREE.MeshStandardMaterial({ color: 0x3a5f8a, transparent: true, opacity: 0.1 });
+    const box = new THREE.Mesh(geomBox, matBox);
+    box.position.set(5, 2, -15);
+    scene.add(box);
+
+    const geomSphere = new THREE.SphereGeometry(1.2, 32);
+    const matSphere = new THREE.MeshStandardMaterial({ color: 0x6a8caf, transparent: true, opacity: 0.1 });
+    const sphere = new THREE.Mesh(geomSphere, matSphere);
+    sphere.position.set(-6, -1, -12);
+    scene.add(sphere);
+
+    // Animasi dengan mouse
+    let mouseX = 0, mouseY = 0;
+    window.addEventListener('mousemove', (event) => {
+      mouseX = (event.clientX / window.innerWidth) * 2 - 1;
+      mouseY = -(event.clientY / window.innerHeight) * 2 + 1;
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // Gerak partikel dan bentuk
+      particlesMesh.rotation.y += 0.0002;
+      box.rotation.x += 0.001;
+      box.rotation.y += 0.002;
+      sphere.rotation.y += 0.001;
+      sphere.rotation.x += 0.001;
+
+      // Efek parallax kamera
+      camera.position.x += (mouseX * 3 - camera.position.x) * 0.02;
+      camera.position.y += (mouseY * 2 - camera.position.y) * 0.02;
+      camera.lookAt(0, 1, -5);
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+
+  <!-- Chart.js -->
+  <script>
+    window.onload = function() {
+      const ctx = document.getElementById('skillChart').getContext('2d');
+      new Chart(ctx, {
+        type: 'radar',
+        data: {
+          labels: ['Production Planning', 'Inventory Control', 'Forecasting', 'SQL/Database', 'Excel/VBA', 'Google AppScript', 'Power BI', 'Konversi PPIC'],
+          datasets: [{
+            label: 'Tingkat Keahlian',
+            data: [90, 88, 82, 75, 85, 80, 78, 83],
+            backgroundColor: 'rgba(79, 122, 166, 0.2)',
+            borderColor: 'rgba(45, 85, 130, 0.8)',
+            borderWidth: 2,
+            pointBackgroundColor: '#2c3e50',
+            pointBorderColor: '#fff',
+            pointRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: true,
+          scales: {
+            r: {
+              beginAtZero: true,
+              max: 100,
+              ticks: { stepSize: 20, backdropColor: 'transparent' },
+              grid: { color: 'rgba(100,100,100,0.1)' }
+            }
+          },
+          plugins: { legend: { display: false } }
+        }
+      });
+    };
+  </script>
+
+</body>
+</html>

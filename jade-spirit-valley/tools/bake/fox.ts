@@ -4,15 +4,18 @@ import { Quaternion, Vector3 } from 'three';
 import sharp from 'sharp';
 import { clamp, lerp, smoothstep } from '../../src/shared/noise.ts';
 import { KHRMaterialsClearcoat, KHRMaterialsSpecular } from '@gltf-transform/extensions';
-import { quantize, resample } from '@gltf-transform/functions';
+import { quantize, resample, simplify, weld } from '@gltf-transform/functions';
+import { MeshoptSimplifier } from 'meshoptimizer';
 import { createDocument, loadTexture, writeGLB } from './gltf.ts';
-import { createHuman, DATA, type ExtraBone, type ExtraMotion, type Influence, type Part, type Sculpt } from './human.ts';
+import { createHuman, DATA, FINGERS, type ExtraBone, type ExtraMotion, type Influence, type Part, type Sculpt } from './human.ts';
 import { fitLikeness, type Fit, type Mark } from './likeness.ts';
 import { groom, hairline } from './groom.ts';
 import { faceMaps, irises, refine, strandSheet, vertexNormals } from './portrait.ts';
 
 type RGB = [number, number, number];
 const EYE = 1;
+/** `LITE=1` bakes the phone version: fewer strand cards, simpler meshes and smaller textures. */
+const LITE = !!process.env.LITE;
 const TAILS = 9, TAIL_BONES = 6, HAIR_BONES = 4, VEIL_BONES = 4, TAU = Math.PI * 2, X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1);
 /** Seed the ear fur was approved with. */
 const EARS = 2463864437;
@@ -116,7 +119,11 @@ const { J, slot, landmark, proxy, body, assemble } = createHuman([
   ['nose/nose-scale-horiz-decr', 0.4], ['nose/nose-flaring-decr', 0.4], ['neck/neck-scale-horiz-decr', 0.35], ['neck/neck-scale-depth-decr', 0.25],
   ['torso/torso-scale-horiz-decr', 0.35], ['torso/torso-muscle-dorsi-decr', 0.5], ['neck/neck-scale-vert-incr', 0.25],
   ...paired('l'), ...paired('r'),
-], extra, [sculptFigure, sculptLikeness], { stance: 0.42, rise: HEEL - FLOOR - 0.012, scale: 0.915, spread: 0.13 });
+], extra, [sculptFigure, sculptLikeness], { stance: 0.42, rise: HEEL - FLOOR - 0.012, scale: 0.915, spread: 0.13, expressions: {
+  smile: [['mouth-corner-puller', 0.62], ['eye-left-slit', 0.25], ['eye-right-slit', 0.25]].map(([name, weight]) => [`expression/units/asian/${name}`, weight as number]),
+  laugh: [['mouth-corner-puller', 0.75], ['mouth-open', 0.12], ['eye-left-closure', 0.16], ['eye-right-closure', 0.16], ['eye-left-slit', 0.6], ['eye-right-slit', 0.6], ['eyebrows-left-up', 0.25], ['eyebrows-right-up', 0.25]].map(([name, weight]) => [`expression/units/asian/${name}`, weight as number]),
+  blink: [['eye-left-closure', 1], ['eye-right-closure', 1]].map(([name, weight]) => [`expression/units/asian/${name}`, weight as number]),
+} });
 
 /** Smooth weights along a bone chain; `t` runs from 0 at the first joint to 1 at the end. */
 function chain(names: string[], t: number, root?: string): Influence {
@@ -203,12 +210,13 @@ function buildTail(tail: number): Mesh {
     const f = frame(u), n = f.n.clone().multiplyScalar(Math.cos(a * TAU)).addScaledVector(f.b, Math.sin(a * TAU));
     return { p: f.p.addScaledVector(n, tailRadius(u) * 0.8), n, uv: [0.125, 0.98], color: mix(furColor(u), SHADE, 0.3), skin: weights(u) };
   });
-  for (let k = 0; k < 820; k++) {
-    const u = 0.02 + 0.96 * Math.pow((k + rand()) / 820, 0.85), a = rand() * TAU, f = frame(u), r = tailRadius(u);
+  const tufts = LITE ? 300 : 820;
+  for (let k = 0; k < tufts; k++) {
+    const u = 0.02 + 0.96 * Math.pow((k + rand()) / tufts, 0.85), a = rand() * TAU, f = frame(u), r = tailRadius(u);
     const n = f.n.clone().multiplyScalar(Math.cos(a)).addScaledVector(f.b, Math.sin(a));
     const dir = f.t.clone().multiplyScalar(0.86).addScaledVector(n, between(0.3, 0.62) * (1 - 0.5 * u)).normalize(), length = between(0.8, 1.25) * (0.05 + r * 0.95);
     const tip = furColor(u + length * 0.7), tone = between(0.9, 1.04);
-    tuft(mesh, f.p.addScaledVector(n, r * 0.52), dir, n, length, 0.02 + r * 0.32, f.t.clone().multiplyScalar(0.12).addScaledVector(n, -0.12),
+    tuft(mesh, f.p.addScaledVector(n, r * 0.52), dir, n, length, (0.02 + r * 0.32) * (LITE ? 1.45 : 1), f.t.clone().multiplyScalar(0.12).addScaledVector(n, -0.12),
       mix(furColor(u), SHADE, 0.42), [tip[0] * tone, tip[1] * tone, tip[2] * tone], (t) => weights(u + length * t * 0.75));
   }
   return mesh;
@@ -237,8 +245,8 @@ function buildEars(): { ears: Mesh; tufts: Mesh } {
 
 // ---- Clothing -------------------------------------------------------------------------------------------------
 const WAIST = J('root').y + 0.1, KNEE = J('lowerleg01.L').y, HEM = KNEE + 0.1, NECK = J('neck01').y;
-const RED: RGB = [0.42, 0.014, 0.02], WHITE: RGB = [0.86, 0.82, 0.82], BLACK: RGB = [0.018, 0.013, 0.015], SABLE: RGB = [0.02, 0.0145, 0.017], NUDE: RGB = [0.74, 0.5, 0.42], CORAL: RGB = [0.8, 0.26, 0.24], GOLD: RGB = [0.95, 0.62, 0.24];
-const armSlots = new Set(['L', 'R'].flatMap((s) => ['upperarm01', 'lowerarm01', 'wrist'].map((b) => slot(`${b}.${s}`))));
+const RED: RGB = [0.42, 0.014, 0.02], WHITE: RGB = [0.86, 0.82, 0.82], IVORY: RGB = [0.7, 0.6, 0.53], PEARL: RGB = [0.82, 0.76, 0.74], NUDE: RGB = [0.74, 0.5, 0.42], CORAL: RGB = [0.8, 0.26, 0.24], GOLD: RGB = [0.95, 0.62, 0.24];
+const armSlots = new Set(['L', 'R'].flatMap((s) => ['upperarm01', 'lowerarm01', 'wrist', ...FINGERS].map((b) => slot(`${b}.${s}`))));
 const armShare = (w: Influence) => { let sum = 0, arm = 0; for (const [b, v] of w) { sum += v; if (armSlots.has(b)) arm += v; } return arm / (sum || 1); };
 
 const full = body(new Set());
@@ -445,27 +453,39 @@ function garment(keep: (p: Vector3, v: number) => boolean, still: (p: Vector3, s
   const positions = cut.part.positions.map((p, v) => p.clone().addScaledVector(n[v], thick(p, cut.part.skin[v])));
   return { ...cut.part, loops: cut.loops, positions, uvFaces: cut.part.faces, uvs: positions.flatMap((p, v) => [p.x * 3.2 + (n[v].z < 0 ? 0.5 : 0), (p.y - Math.sign(n[v].z) * p.z) * 3.2]), colors: positions.map(() => tint) };
 }
-/** Half width of the black halter: narrow at the collar, reaching the armpits at the top of the wrap. */
+/** Half width of the halter: narrow at the collar, reaching the armpits at the top of the wrap. */
 const ARMPIT = WAIST + 0.243;
 const halterWidth = (y: number) => (y > ARMPIT ? lerp(0.134, 0.046, clamp((y - ARMPIT) / (NECK - 0.026 - ARMPIT), 0, 1) ** 1.25) : 0.134 + 1.4 * (ARMPIT - y));
 const bodice = garment(
   (p, v) => p.y > WAIST - 0.07 && p.y < NECK + 0.05 && armShare(full.skin[v]) < 0.9,
   (p, w) => Math.max(smoothstep(0.1, 0.4, armShare(w)), smoothstep(WAIST + 0.12, WAIST + 0.06, p.y), smoothstep(NECK - 0.09, NECK - 0.04, p.y), smoothstep(-0.045, -0.01, Math.abs(p.x) - halterWidth(p.y))),
   (p, w) => Math.min(NECK + 0.018 - 0.014 * (p.z / Math.hypot(p.x, p.z)) - p.y, p.y - WAIST + 0.012, halterWidth(p.y) - Math.abs(p.x), (0.45 - armShare(w)) * 0.1),
-  (p) => lerp(0.011, 0.005, smoothstep(-0.02, 0, Math.abs(p.x) - halterWidth(p.y))), SABLE,
+  (p) => lerp(0.011, 0.005, smoothstep(-0.02, 0, Math.abs(p.x) - halterWidth(p.y))), PEARL,
 );
-/** Black inner cuffs. */
-const cuffs = garment((p, v) => armShare(full.skin[v]) > 0.9 && wristAt(p) < 0.13, () => 1, (p) => Math.min(wristAt(p) + 0.004, 0.075 - wristAt(p)), () => 0.004, SABLE, 1);
+// Knife pleats fan out from the blossom at the collar, so the plain cloth reads as a tailored top.
+{
+  const n = vertexNormals(bodice);
+  bodice.positions.forEach((p, v) => {
+    const fan = Math.atan2(p.x, NECK + 0.06 - p.y) * 34, fold = (fan / TAU + 100) % 1, crease = smoothstep(0.22, 0, fold) + smoothstep(0.9, 1, fold);
+    const amount = smoothstep(0.1, 0.5, n[v].z) * smoothstep(NECK - 0.03, NECK - 0.07, p.y) * smoothstep(-0.004, -0.02, Math.abs(p.x) - halterWidth(p.y)), hem = smoothstep(WAIST + 0.2, WAIST + 0.12, p.y);
+    p.addScaledVector(n[v], amount * (0.0016 * fold - 0.0012 * crease));
+    const k = (1 - 0.2 * amount * crease) * (1 - 0.14 * hem);
+    bodice.colors[v] = [PEARL[0] * k, PEARL[1] * k * k, PEARL[2] * k * k];
+  });
+}
+/** Pearl inner cuffs. */
+const cuffs = garment((p, v) => armShare(full.skin[v]) > 0.9 && wristAt(p) < 0.13, () => 1, (p) => Math.min(wristAt(p) + 0.004, 0.075 - wristAt(p)), () => 0.004, PEARL, 1);
 /** Thigh-length shorts under the wrap, and opaque skin-toned stockings from there to the toes. */
 const SHORTS = KNEE + 0.27, SOLE = FLOOR + 0.12;
 const legs = (p: Vector3, v: number) => p.y < WAIST + 0.06 && armShare(full.skin[v]) < 0.02;
 const trousers = garment(
   legs,
   (p) => 1 - 0.8 * smoothstep(0.075, 0.03, Math.abs(p.x)) * smoothstep(-0.02, 0.05, p.z) * smoothstep(KNEE + 0.2, KNEE + 0.3, p.y),
-  (p) => p.y - SHORTS, () => 0.0075, SABLE, 1,
+  (p) => p.y - SHORTS, () => 0.0075, PEARL, 1,
 );
 const stockings = garment(legs, () => 1, (p) => SHORTS + 0.03 - p.y, (p) => lerp(0.0008, 0.003, smoothstep(SOLE - 0.05, SOLE + 0.05, p.y)), NUDE, 1);
-const isHand = (f: number[]) => f.some((v) => ['L', 'R'].some((s) => (full.skin[v].get(slot(`wrist.${s}`)) ?? 0) > 0.05));
+const handSlots = ['L', 'R'].flatMap((s) => ['wrist', ...FINGERS].map((b) => slot(`${b}.${s}`)));
+const isHand = (f: number[]) => f.some((v) => handSlots.some((b) => (full.skin[v].get(b) ?? 0) > 0.05));
 /** Coloured band laid over a garment where `field` is positive. */
 function trimmed(part: Part, field: (p: Vector3) => number, tint = RED, gap = 0.0016): Part & { loops: number[][] } {
   const cut = clip(part, field), n = vertexNormals(cut.part), positions = cut.part.positions.map((p, v) => p.clone().addScaledVector(n[v], gap));
@@ -547,13 +567,13 @@ function buildOrnaments() {
   const ringAt = (t: number, h: number) => { const row = clamp(h / 0.03, 0, 3.999), r = Math.floor(row); let sum = 0; for (let k = -3; k <= 3; k++) { const c = (Math.round(t * 72) + k + 144) % 72; sum += lerp(bands[r][c], bands[r + 1][c], row - r); } return sum / 7; };
   const loop = (y: number, gap: number) => (t: number) => { const f = ((t % 1) + 1) % 1, i = f * 72, a = lerp(ringAt(Math.floor(i) / 72, y - WAIST), ringAt(Math.ceil(i) / 72, y - WAIST), i % 1) + gap; return new Vector3(Math.sin(f * TAU) * a, y, Math.cos(f * TAU) * a); };
   const waistSkin: Influence = new Map([[slot('root'), 0.6], [slot('spine05'), 0.4]]);
-  const sash = new Mesh().grid(72, 10, (u, v) => ({ p: loop(WAIST - 0.012 + v * 0.127, 0.01 + 0.004 * Math.sin(v * Math.PI) - 0.008 * smoothstep(0.6, 1, v))(u), uv: [u * 6, 0.5], color: BLACK, skin: waistSkin }));
+  const sash = new Mesh().grid(72, 10, (u, v) => ({ p: loop(WAIST - 0.012 + v * 0.127, 0.01 + 0.004 * Math.sin(v * Math.PI) - 0.008 * smoothstep(0.6, 1, v))(u), uv: [u * 6, 0.5], color: IVORY, skin: waistSkin }));
   for (const [y, gap] of [[0.115, 0.0028], [-0.012, 0.0118]] as const) metal.tube(loop(WAIST + y, gap), 0.0024, 72, GOLD, () => waistSkin);
 
   for (const y of [0.044, 0.057]) jewel.tube(loop(WAIST + y, 0.017), 0.0055, 72, RED, () => waistSkin);
 
   const front = loop(WAIST + 0.05, 0.03)(0);
-  for (const [size, long] of [[0.12, 0], [0.095, 0.24]]) bow(front.clone().add(new Vector3(0, 0, size > 0.1 ? -0.006 : 0.004)), Z, size, long, waistSkin, size > 0.1 ? BLACK : RED);
+  for (const [size, long] of [[0.12, 0], [0.095, 0.24]]) bow(front.clone().add(new Vector3(0, 0, size > 0.1 ? -0.006 : 0.004)), Z, size, long, waistSkin, size > 0.1 ? IVORY : RED);
   blossom(front.clone().add(new Vector3(0, 0, 0.022)), Z, 0.04, waistSkin);
   bell(front.clone().add(new Vector3(0, -0.03, 0.02)), 1.15, root);
   for (const side of [-1, 1]) bell(front.clone().add(new Vector3(side * 0.03 + 0.012, -0.05, 0.03)), side > 0 ? 1.2 : 0.8, root, side > 0 ? 0.42 : 0.12);
@@ -565,7 +585,7 @@ function buildOrnaments() {
   const throat = outline(full.positions.filter((p, i) => armShare(full.skin[i]) < 0.02 && p.y > NECK - 0.05));
   const collarSkin: Influence = new Map([[slot('neck01'), 0.6], [slot('spine01'), 0.4]]);
   const collarAt = (a: number, v: number) => { const y = NECK + 0.002 + v * 0.028 - 0.016 * Math.cos(a) + 0.012 * Math.sin(a) ** 2 * (1 - v) - 0.01 * v * Math.max(0, Math.cos(a)) ** 8, d = Math.min(throat(y, a), throat(NECK + 0.03, a) + 0.004 + 0.009 * (1 - v) ** 2) + lerp(0.016, 0.0065, v); return new Vector3(Math.sin(a) * d, y, Math.cos(a) * d); };
-  jewel.grid(48, 6, (u, v) => ({ p: collarAt(u * TAU, v), color: SABLE, skin: collarSkin }));
+  jewel.grid(48, 6, (u, v) => ({ p: collarAt(u * TAU, v), color: PEARL, skin: collarSkin }));
   for (const v of [0, 1]) jewel.tube((t) => collarAt(t * TAU, v), 0.0022, 48, RED, () => collarSkin);
 
   // Gold piping along the edges of the bodice.
@@ -614,6 +634,10 @@ function flow(clip: string, t: number): Flow {
     case 'run': return { sweep: 0.62 + 0.04 * bounce, droop: 0.12, sway: 0.1, ripple: 0.12, trail: 0.42 + 0.06 * bounce, ear: 0.3 };
     case 'jump': return { sweep: 0.5 * smoothstep(0, 0.6, t), droop: 0.25 * smoothstep(0, 0.6, t), sway: 0.05, ripple: 0.05, trail: 0.1, ear: 0.25 };
     case 'fall': return { sweep: 0.2, droop: -0.2, sway: 0.09, ripple: 0.1, trail: 0.5, ear: 0.2 };
+    case 'slash1': case 'slash2': return { sweep: 0.3 * pulse, droop: 0.08, sway: 0.14, ripple: 0.12, trail: 0.3 * pulse, ear: 0.25 };
+    case 'slash3': return { sweep: 0.55 * pulse, droop: 0.1, sway: 0.16, ripple: 0.14, trail: 0.45 * pulse, ear: 0.25 };
+    case 'dance': return { sweep: 0.12 + 0.35 * smoothstep(0.38, 0.45, t) * smoothstep(0.68, 0.58, t), droop: 0, sway: 0.13, ripple: 0.1, trail: 0.05 + 0.3 * smoothstep(0.38, 0.45, t) * smoothstep(0.68, 0.58, t), ear: 0.05 };
+    case 'laugh': case 'shy': return { sweep: 0, droop: 0, sway: 0.11, ripple: 0.09, trail: 0.02, ear: 0.35 * pulse };
     case 'cast': return { sweep: -0.28 * pulse, droop: -0.12 * pulse, sway: 0.08, ripple: 0.05 + 0.12 * pulse, trail: 0.25 * pulse, ear: 0.2 * pulse };
     default: return { sweep: 0, droop: 0, sway: 0.075, ripple: 0.07, trail: 0.02, ear: 0.03 };
   }
@@ -717,7 +741,7 @@ const cap: Part = (() => {
 /** Strand cards along every lock, near black at the root and dark brown at the ends. */
 function buildStrands(): Mesh {
   const mesh = new Mesh();
-  for (const lock of style.locks) {
+  for (const lock of LITE ? style.locks.filter((_, i) => i % 5 < 2).map((lock) => ({ ...lock, width: lock.width * 1.75 })) : style.locks) {
     const cell = lock.density / 4, first = mesh.positions.length, last = lock.path.length - 1, flip = rand() < 0.5 ? 1 : 0, from = last > 30 ? 0.07 : 0.03, warm = between(0, 0.1);
     let before: Vector3 | undefined;
     lock.path.forEach((p, k) => {
@@ -774,7 +798,8 @@ const panelCloth = (ground: string, hem: string, motif: [string, string], band =
 };
 
 const doc = createDocument();
-const texture = async (name: string, image: sharp.Sharp) => doc.createTexture(name).setMimeType('image/webp').setImage(new Uint8Array(await image.webp({ quality: 88, alphaQuality: 95 }).toBuffer()));
+const shrink = (png: Buffer) => sharp(png).resize({ width: 1024, height: 1024, fit: 'inside', withoutEnlargement: true });
+const texture = async (name: string, image: sharp.Sharp) => doc.createTexture(name).setMimeType('image/webp').setImage(new Uint8Array(await (LITE ? shrink(await image.png().toBuffer()) : image).webp({ quality: 88, alphaQuality: 95 }).toBuffer()));
 const tex = (name: string, size = 1024) => loadTexture(doc, name, `${DATA}textures/${name}`, size);
 const catalog = JSON.parse(readFileSync(DATA + 'catalog.json', 'utf8'));
 const diffuse = (group: string, id: string) => catalog[group].find((x: { id: string }) => x.id === id).material.diffuse as string;
@@ -825,11 +850,15 @@ const figure: Parameters<typeof assemble>[2] = [
 ];
 if (process.env.FIGURE) {
   // Preview only: the figure in a plain bodysuit, to judge its shape apart from the clothes.
-  const wrist = (w: Influence) => (w.get(slot('wrist.L')) ?? 0) + (w.get(slot('wrist.R')) ?? 0);
+  const wrist = (w: Influence) => handSlots.reduce((sum, b) => sum + (w.get(b) ?? 0), 0);
   const { part } = clip(garment((p) => p.y < NECK + 0.06, (p, w) => 1 - Math.max(smoothstep(0.4, 0.1, armShare(w)) * smoothstep(WAIST + 0.06, WAIST + 0.12, p.y) * smoothstep(NECK - 0.04, NECK - 0.09, p.y), 0.8 * smoothstep(0.075, 0.03, Math.abs(p.x)) * smoothstep(-0.02, 0.05, p.z) * smoothstep(KNEE + 0.2, KNEE + 0.3, p.y) * smoothstep(WAIST, WAIST - 0.06, p.y)), () => 1, () => 0.004), (p, w) => Math.min(NECK + 0.025 - p.y, 0.4 - wrist(w)));
   figure.find(([name]) => name === 'arms')![1] = select((f) => f.some((v) => wrist(full.skin[v]) > 0.35));
   figure.push(['figure', { ...part, uvFaces: part.faces, uvs: part.positions.flatMap(() => [0, 0]), colors: part.positions.map((): RGB => [0.2, 0.21, 0.25]) }, materials.fitted]);
 }
 assemble('fox', doc, figure, motion);
+if (LITE) {
+  await MeshoptSimplifier.ready;
+  await doc.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.3, error: 0.0012 }));
+}
 await doc.transform(resample({ tolerance: 3e-4 }), quantize({ pattern: /^(NORMAL|TEXCOORD|COLOR|WEIGHTS)/, quantizeTexcoord: 14 }));
-await writeGLB(doc, process.env.FIGURE ? 'fox-figure.glb' : 'fox.glb', false);
+await writeGLB(doc, process.env.FIGURE ? 'fox-figure.glb' : LITE ? 'fox-lite.glb' : 'fox.glb', false);

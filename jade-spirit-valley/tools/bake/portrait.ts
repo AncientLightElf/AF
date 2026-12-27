@@ -25,13 +25,14 @@ export function vertexNormals(part: Pick<Part, 'positions' | 'faces'>): Vector3[
 
 /** Splits every quad in four along a curved surface, leaving original vertices in place so lids still meet the eyes. */
 export function refine(part: Part): Part {
-  const normal = vertexNormals(part), positions = [...part.positions], skin = [...part.skin], uvs = Array.from(part.uvs);
+  const normal = vertexNormals(part), positions = [...part.positions], skin = [...part.skin], uvs = Array.from(part.uvs), morphs = part.morphs?.map((m) => [...m]);
   const faces: number[][] = [], uvFaces: number[][] = [], edges = new Map<string, number>(), uvEdges = new Map<string, number>();
   const blend = (ids: number[]) => {
     const p = new Vector3(), w: Influence = new Map(), curved = new Vector3();
     for (const v of ids) { p.addScaledVector(part.positions[v], 1 / ids.length); part.skin[v].forEach((x, b) => w.set(b, (w.get(b) ?? 0) + x / ids.length)); }
     for (const v of ids) curved.addScaledVector(p, 1 / ids.length).addScaledVector(normal[v], -p.clone().sub(part.positions[v]).dot(normal[v]) / ids.length);
     skin.push(w);
+    morphs?.forEach((m) => m.push(ids.reduce((sum, v) => sum.addScaledVector(m[v], 1 / ids.length), new Vector3())));
     return positions.push(p.lerp(curved, 0.8)) - 1;
   };
   const uv = (ids: number[]) => uvs.push(...[0, 1].map((c) => ids.reduce((s, t) => s + part.uvs[t * 2 + c], 0) / ids.length)) / 2 - 1;
@@ -48,7 +49,7 @@ export function refine(part: Part): Part {
       uvFaces.push([t[k], cached(uvEdges, t[k], t[next], uv), centreUV, cached(uvEdges, t[last], t[k], uv)]);
     }
   });
-  return { positions, skin, faces, uvFaces, uvs };
+  return { positions, skin, faces, uvFaces, uvs, morphs };
 }
 
 /** Distance to the closest of many points, exact up to `reach`. */
