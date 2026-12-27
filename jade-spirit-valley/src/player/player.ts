@@ -1,7 +1,8 @@
-import { AnimationMixer, Group, LoopOnce, MathUtils, Mesh, Vector3, type AnimationAction } from 'three';
+import { AnimationMixer, Group, LoopOnce, MathUtils, Mesh, Vector3, type AnimationAction, type Material, type Object3D } from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { InputSource } from '../core/input.ts';
 import type { CollisionWorld } from '../physics/collision.ts';
+import { Spell } from './spell.ts';
 import { SPAWN, SPAWN_YAW } from '../shared/layout.ts';
 
 const RADIUS = 0.3, HEIGHT = 1.75, WALK = 2.1, SPRINT = 6.2, GRAVITY = 20, JUMP = 7, STEP = 1 / 120;
@@ -9,12 +10,21 @@ const MAX_SLOPE_Y = 0.62, STEP_UP = 0.32, WADE_DEPTH = 0.95, BOUNDS = 340;
 type Clip = 'idle' | 'walk' | 'run' | 'jump' | 'fall';
 /** Ground speed at which each clip's feet stay planted. */
 const CLIP_SPEED = { walk: 1.52, run: 4.9 };
+/** Moment in the cast clip, in seconds, when the bolt leaves the hand. */
+const RELEASE = 0.46;
+/** Weight that lets the upper-body cast override whichever locomotion clip is playing. */
+const CAST_WEIGHT = 20;
 
 export class Player extends Group {
   readonly velocity = new Vector3();
   grounded = false;
-  private mixer: AnimationMixer;
-  private actions: Record<Clip, AnimationAction>;
+  readonly spell: Spell;
+  private mixer!: AnimationMixer;
+  private actions!: Record<Clip, AnimationAction>;
+  private cast!: AnimationAction;
+  private castTime = -1;
+  private hand!: Object3D;
+  private aim = new Vector3();
   private weights: Record<Clip, number> = { idle: 1, walk: 0, run: 0, jump: 0, fall: 0 };
   private heading = SPAWN_YAW + Math.PI;
   private accumulator = 0;
@@ -28,21 +38,40 @@ export class Player extends Group {
 
   constructor(model: GLTF, private world: CollisionWorld) {
     super();
+    this.spell = new Spell(world);
+    this.setModel(model);
+    this.respawn();
+  }
+
+  setModel(model: GLTF): void {
+    this.clear();
     this.add(model.scene);
     model.scene.traverse((o) => {
       if (!(o as Mesh).isMesh) return;
       o.castShadow = o.receiveShadow = true;
       o.frustumCulled = false;
+      const material = (o as Mesh).material as Material;
+      // Feathers fur and hair edges through MSAA instead of a hard cut-out.
+      if (material.alphaTest > 0) material.alphaToCoverage = true;
+      if (material.transparent) o.castShadow = material.depthWrite = false;
     });
     this.mixer = new AnimationMixer(model.scene);
-    this.actions = Object.fromEntries((Object.keys(this.weights) as Clip[]).map((name) => {
+    const action = (name: Clip | 'cast') => {
       const clip = model.animations.find((a) => a.name === name);
-      if (!clip) throw new Error(`Animasi "${name}" tidak ada di cultivator.glb`);
-      const action = this.mixer.clipAction(clip);
-      if (name === 'jump') { action.setLoop(LoopOnce, 1); action.clampWhenFinished = true; }
-      return [name, action.play().setEffectiveWeight(this.weights[name])];
+      if (!clip) throw new Error(`Animasi "${name}" tidak ada di GLB karakter`);
+      return this.mixer.clipAction(clip);
+    };
+    const hand = model.scene.getObjectByName('wrist_R');
+    if (!hand) throw new Error('Tulang "wrist_R" tidak ada di GLB karakter');
+    this.hand = hand;
+    this.castTime = -1;
+    this.cast = action('cast').setLoop(LoopOnce, 1).setEffectiveWeight(0);
+    this.cast.clampWhenFinished = true;
+    this.actions = Object.fromEntries((Object.keys(this.weights) as Clip[]).map((name) => {
+      const clip = action(name);
+      if (name === 'jump') { clip.setLoop(LoopOnce, 1); clip.clampWhenFinished = true; }
+      return [name, clip.play().setEffectiveWeight(this.weights[name])];
     })) as Record<Clip, AnimationAction>;
-    this.respawn();
   }
 
   respawn(): void {
@@ -54,17 +83,35 @@ export class Player extends Group {
   update(dt: number, input: InputSource, yaw: number): void {
     const { x, y } = input.move, moving = Math.hypot(x, y) > 0.01;
     this.wish.set(-Math.sin(yaw) * y + Math.cos(yaw) * x, 0, -Math.cos(yaw) * y - Math.sin(yaw) * x).multiplyScalar(input.sprint ? SPRINT : WALK);
+    if (input.consumeCast() && this.castTime < 0) {
+      this.castTime = 0;
+      this.cast.reset().play();
+    }
     if (input.consumeJump()) this.jumpBuffer = 0.14;
     this.accumulator = Math.min(this.accumulator + dt, 0.1);
     for (; this.accumulator >= STEP; this.accumulator -= STEP) this.step(STEP);
     if (this.position.y < -30) this.respawn();
 
-    if (moving) {
-      const target = Math.atan2(this.wish.x, this.wish.z), delta = MathUtils.euclideanModulo(target - this.heading + Math.PI, Math.PI * 2) - Math.PI;
+    if (moving || this.castTime >= 0) {
+      const target = this.castTime >= 0 ? yaw + Math.PI : Math.atan2(this.wish.x, this.wish.z), delta = MathUtils.euclideanModulo(target - this.heading + Math.PI, Math.PI * 2) - Math.PI;
       this.heading += delta * (1 - Math.exp(-dt * 11));
     }
     this.rotation.y = this.heading;
     this.animate(dt);
+    this.channel(dt, yaw);
+  }
+
+  private channel(dt: number, yaw: number): void {
+    if (this.castTime >= 0) {
+      const before = this.castTime, now = this.castTime += dt, length = this.cast.getClip().duration;
+      this.cast.setEffectiveWeight(CAST_WEIGHT * MathUtils.smoothstep(now, 0, 0.12) * (1 - MathUtils.smoothstep(now, length - 0.25, length)));
+      this.updateWorldMatrix(true, true);
+      const palm = this.hand.localToWorld(this.probe.set(0, 0, 0)).addScaledVector(this.aim.set(-Math.sin(yaw), 0, -Math.cos(yaw)), 0.12);
+      if (now < RELEASE) this.spell.gather(palm);
+      if (before < RELEASE && now >= RELEASE) this.spell.release(palm, this.aim);
+      if (now >= length) { this.castTime = -1; this.cast.stop(); }
+    }
+    this.spell.update(dt);
   }
 
   private step(dt: number): void {

@@ -12,14 +12,15 @@
     "build:pages": "tsc --noEmit && vite build --mode pages",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "bake": "npm run bake:terrain && npm run bake:cliffs && npm run bake:trees && npm run bake:architecture && npm run bake:character && npm run bake:textures",
+    "bake": "npm run bake:terrain && npm run bake:cliffs && npm run bake:trees && npm run bake:architecture && npm run bake:character && npm run bake:fox && npm run bake:textures",
     "bake:terrain": "node tools/bake/terrain.ts",
     "bake:cliffs": "node tools/bake/cliffs.ts",
     "bake:trees": "node tools/bake/trees.ts",
     "bake:architecture": "node tools/bake/architecture.ts",
     "bake:character": "node tools/bake/character.ts",
     "bake:textures": "node tools/bake/textures.ts",
-    "bake:sources": "bash tools/bake/fetch-sources.sh"
+    "bake:sources": "bash tools/bake/fetch-sources.sh",
+    "bake:fox": "node tools/bake/fox.ts"
   },
   "dependencies": {
     "three": "^0.188.0",

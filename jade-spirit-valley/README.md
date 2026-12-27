@@ -20,8 +20,11 @@ Buka <http://localhost:5173>. Untuk versi produksi: `npm run build`, lalu `npm r
 | Mouse | Melihat (klik untuk mengunci pointer) |
 | Shift | Sprint |
 | Spasi | Lompat |
+| Klik kiri / F | Sihir (efek visual, tanpa damage) |
 | Scroll | Jarak kamera |
 | Esc | Jeda |
+
+Karakter (Fox Spirit atau Cultivator) dipilih di layar awal dan bisa diganti lewat Esc.
 
 Kualitas dipilih otomatis. Paksa dengan `?quality=low`, `?quality=medium`, atau `?quality=high`.
 
@@ -54,4 +57,5 @@ public/assets/       hasil bake yang dimuat game
 
 - **Memindah objek:** ubah `src/shared/layout.ts`. Sungai, danau, dan jalur perlu `npm run bake:terrain`.
 - **Mobile:** buat kelas yang memenuhi `InputSource` di `src/core/input.ts` (joystick sentuh). Perangkat sentuh sudah memakai preset `low`.
+- **Karakter baru:** tambahkan ke `CHARACTERS` di `src/core/assets.ts` dan pilihannya di `index.html`.
 - **Aset:** lihat [ASSETS.md](ASSETS.md).

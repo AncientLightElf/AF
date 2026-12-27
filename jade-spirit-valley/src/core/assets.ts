@@ -11,12 +11,18 @@ const BASE = __ASSET_BASE__;
 
 /** Swap a file here to replace an asset; see ASSETS.md for the node names each one needs. */
 export const MODEL_FILES = {
-  cultivator: 'models/cultivator.glb', pines: 'models/pines.glb', broadleaf: 'models/broadleaf.glb', flowers: 'models/flowers.glb',
+  pines: 'models/pines.glb', broadleaf: 'models/broadleaf.glb', flowers: 'models/flowers.glb',
   pavilion: 'models/pavilion.glb', bridge: 'models/bridge.glb', slab: 'models/slab.glb',
   boulder_a: 'models/boulder_a.glb', boulder_b: 'models/boulder_b.glb', boulder_c: 'models/boulder_c.glb', boulder_d: 'models/boulder_d.glb',
   mesa_a: 'models/mesa_a.glb', mesa_b: 'models/mesa_b.glb', pillar_a: 'models/pillar_a.glb', crag_a: 'models/crag_a.glb', crag_b: 'models/crag_b.glb',
   float_a: 'models/float_a.glb', float_b: 'models/float_b.glb',
 } as const;
+/** Playable characters; `spell` tints the cast effect. Each GLB needs the clips idle, walk, run, jump, fall and cast. */
+export const CHARACTERS = {
+  fox: { file: 'models/fox.glb', spell: 0x8a20ff },
+  cultivator: { file: 'models/cultivator.glb', spell: 0x18d088 },
+} as const;
+export type CharacterName = keyof typeof CHARACTERS;
 export type ModelName = keyof typeof MODEL_FILES;
 
 const TEXTURE_FILES = {
@@ -33,6 +39,9 @@ export interface Assets {
   mask: Uint8Array;
   maskMap: DataTexture;
 }
+
+export const loadCharacter = (name: CharacterName): Promise<GLTF> =>
+  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(BASE + CHARACTERS[name].file);
 
 async function binary(path: string): Promise<ArrayBuffer> {
   const res = await fetch(BASE + path);

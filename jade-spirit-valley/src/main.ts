@@ -1,5 +1,5 @@
 import { NoToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Timer, WebGLRenderer } from 'three';
-import { loadAssets } from './core/assets.ts';
+import { CHARACTERS, loadAssets, loadCharacter, type CharacterName } from './core/assets.ts';
 import { DesktopInput } from './core/input.ts';
 import { detectQuality } from './core/quality.ts';
 import { ThirdPersonCamera } from './player/camera.ts';
@@ -11,6 +11,9 @@ import { World } from './world/world.ts';
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = element<HTMLCanvasElement>('view'), overlay = element('overlay'), status = element('status'), enter = element<HTMLButtonElement>('enter');
+
+const characters = element<HTMLFieldSetElement>('characters');
+const chosen = () => characters.querySelector<HTMLInputElement>('input:checked')!.value as CharacterName;
 
 async function start(): Promise<void> {
   overlay.classList.add('loading');
@@ -26,7 +29,10 @@ async function start(): Promise<void> {
   fit();
 
   const bar = document.querySelector<HTMLElement>('#progress i')!;
-  const assets = await loadAssets(Math.min(8, renderer.capabilities.getMaxAnisotropy()), (r) => { bar.style.width = `${r * 100}%`; });
+  const [assets, first] = await Promise.all([
+    loadAssets(Math.min(8, renderer.capabilities.getMaxAnisotropy()), (r) => { bar.style.width = `${r * 100}%`; }),
+    loadCharacter(chosen()),
+  ]);
   status.textContent = 'Menumbuhkan hutan…';
   await new Promise((done) => setTimeout(done, 30));
 
@@ -35,8 +41,9 @@ async function start(): Promise<void> {
   const camera = new PerspectiveCamera(52, innerWidth / innerHeight, 0.1, 2400);
   camera.layers.enable(1);
   const world = new World(assets, quality, scene, renderer);
-  const player = new Player(assets.models.cultivator, world.collision);
-  scene.add(player);
+  const player = new Player(first, world.collision);
+  player.spell.color = CHARACTERS[chosen()].spell;
+  scene.add(player, player.spell);
   const input = new DesktopInput(canvas);
   const rig = new ThirdPersonCamera(camera, world.collision);
   const pipeline = new Pipeline(renderer, quality, assets.textures.noise);
@@ -61,6 +68,20 @@ async function start(): Promise<void> {
     overlay.classList.toggle('hidden', !paused);
   };
   enter.addEventListener('click', () => { pause(false); canvas.focus(); input.lock(); });
+  characters.addEventListener('change', async () => {
+    characters.disabled = enter.disabled = true;
+    status.textContent = 'Memuat karakter…';
+    try {
+      const name = chosen();
+      player.setModel(await loadCharacter(name));
+      player.spell.color = CHARACTERS[name].spell;
+      status.textContent = '';
+    } catch (error) {
+      console.error(error);
+      status.textContent = 'Karakter gagal dimuat. Pilih lagi untuk mencoba ulang.';
+    }
+    characters.disabled = enter.disabled = false;
+  });
   document.addEventListener('pointerlockchange', () => { if (!input.locked) pause(true); });
   addEventListener('keydown', (e) => { if (e.code === 'Escape') pause(true); });
 
@@ -68,7 +89,7 @@ async function start(): Promise<void> {
   frame(1 / 60);
   overlay.classList.remove('loading');
   status.textContent = '';
-  enter.hidden = false;
+  enter.hidden = characters.hidden = false;
   enter.focus();
   if (import.meta.env.DEV) Object.assign(window, { valley: { player, rig, world, frame, renderer, input, camera, pause } });
 

@@ -6,7 +6,8 @@ Semua aset yang dibutuhkan game sudah ada di `public/assets/`. **Tidak ada yang 
 
 | Folder | File | Isi | Asal |
 | --- | --- | --- | --- |
-| `models/` | `cultivator.glb` | Karakter berjubah, 20 tulang, klip `idle` `walk` `run` `jump` `fall` | Data tubuh, jubah, rambut MakeHuman (CC0) lewat paket `ara3d-data`; animasi dibuat oleh `tools/bake/character.ts` |
+| `models/` | `cultivator.glb` | Karakter berjubah, 20 tulang, klip `idle` `walk` `run` `jump` `fall` `cast` | Data tubuh, jubah, rambut MakeHuman (CC0) lewat paket `ara3d-data`; animasi dibuat oleh `tools/bake/character.ts` |
+| `models/` | `fox.glb` | Fox Spirit: 88 tulang, 27 mesh terpisah (9 ekor, rambut, telinga, pakaian), klip yang sama | Tubuh dewasa, atasan, rambut MakeHuman (CC0); ekor, telinga, rok, bot, ornamen, dan animasi dari `tools/bake/fox.ts` |
 | `models/` | `pines.glb`, `broadleaf.glb` | 4 pinus, 2 pohon daun lebar, 1 semak; 4 LOD | Bentuk prosedural (`trees.ts`), tekstur foto kulit kayu dan daun dari `@dgreenheck/ez-tree` (MIT) |
 | `models/` | `flowers.glb` | 3 bunga | `@dgreenheck/ez-tree` (MIT) |
 | `models/` | `mesa_*`, `pillar_a`, `crag_*`, `float_*`, `boulder_*`, `slab` | Tebing, gunung melayang, batu, anak tangga | Dibuat dari signed distance field (`cliffs.ts`) |
@@ -29,11 +30,18 @@ Situs Poly Haven tidak bisa diakses dari lingkungan tempat project ini dibuat, j
 | Tebing dekat | "cliff", "rock face" | `crag_a.glb`, `crag_b.glb` | `crag_a_lod0`, `crag_a_lod1` (sekitar 34 × 16 × 18 m, dasar di y = 0) |
 | Pinus | "pine", "fir" | `pines.glb` | `pine_a_wood_lod0..3`, `pine_a_leaf_lod0..3`, sama untuk `pine_b` `pine_c` `pine_d` |
 | Paviliun | Sketchfab atau buatan sendiri | `pavilion.glb` | mesh bebas, plus mesh `collider` sederhana |
-| Karakter | Karakter ber-rig, mis. dengan klip Mixamo | `cultivator.glb` | klip `idle` `walk` `run` `jump` `fall`, tanpa root motion, menghadap +Z |
+| Karakter | Karakter ber-rig, mis. dengan klip Mixamo | `cultivator.glb` | klip `idle` `walk` `run` `jump` `fall` `cast`, tulang `wrist_R`, tanpa root motion, menghadap +Z |
 
 - Batu dan tebing diwarnai material triplanar di `src/render/surface.ts`, jadi hanya bentuk mesh yang dipakai. Atribut `COLOR_0` diisi ambient occlusion, putih bila tidak ada.
 - Mesh pohon juga butuh `COLOR_0`; tulis putih bila tidak ada.
 - Unduh hanya dari sumber yang lisensinya mengizinkan. Nama file bisa diubah di `MODEL_FILES`, `src/core/assets.ts`.
+
+## Rig Fox Spirit
+
+- Tulang ekor: `tail1_1` … `tail9_6`, enam per ekor, semuanya anak `root`.
+- Tulang lain: `ear_L/R`, `hair1..4`, `veil1..4_L/R`.
+- Klip `cast` hanya menggerakkan tubuh atas dan ekor, supaya bisa ditumpuk di atas jalan atau lari.
+- Tekstur memakai `EXT_texture_webp`; gunakan versi Blender yang mendukung ekstensi itu.
 
 ## Membuat ulang aset
 
