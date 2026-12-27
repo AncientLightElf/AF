@@ -45,7 +45,7 @@ Situs Poly Haven tidak bisa diakses dari lingkungan tempat project ini dibuat, j
 - `tools/bake/moves.ts` berisi jurus pedang, tarian, tawa malu, dan genggaman. Posisi tangan ditulis [keluar, atas, depan] dari bahu dalam satuan panjang lengan.
 - `npm run bake:fox` menulis versi penuh dan `fox-lite.glb` untuk preset `low`.
 - `src/ui/loading.webp` dan `avatar.webp` adalah potret dari game sendiri; ambil ulang setelah mengubah karakter.
-- Huruf antarmuka: Philosopher dan Alegreya Sans (SIL OFL 1.1) lewat Fontsource.
+- Huruf antarmuka: Plus Jakarta Sans (SIL OFL 1.1) lewat Fontsource.
 - Pakaian ketat dibuat `garment` dari mesh tubuh, dihaluskan, ditebalkan, lalu dipotong `clip`. `FIGURE=1 npm run bake:fox` menulis `fox-figure.glb`, yaitu tubuh berbalut bodysuit polos untuk memeriksa bentuk. File itu hanya pratinjau dan tidak ikut disimpan.
 - Kostum: `bodice` halter hitam (lebarnya `halterWidth`), `trousers` celana pendek hitam, `stockings` stocking warna kulit (`NUDE`), `trims` wrap putih dan kerah silang, `buildSleeves` lengan lebar, `buildPeplum` ekor wrap, `buildVeils` kain panjang di sisi kaki, `buildOrnaments` obi, pita, lonceng, dan hiasan rambut. Motif kain dari `panelCloth`.
 - Subsurface scattering ada di `src/player/skin.ts` dan hanya berlaku di game, untuk material berawalan `skin`.

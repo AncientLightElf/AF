@@ -1,6 +1,6 @@
 # Jade Spirit Valley
 
-Dasbor PPIC bertema dunia kultivasi, dengan lembah 3D yang bisa dijelajahi. TypeScript, Three.js, Vite.
+Data job PPIC di dunia kultivasi, dengan lembah 3D yang bisa dijelajahi. TypeScript, Three.js, Vite.
 
 ## Menjalankan
 
@@ -23,7 +23,7 @@ Buka <http://localhost:5173>. Untuk versi produksi: `npm run build`, lalu `npm r
 | Scroll | Jarak kamera |
 | Esc | Kembali ke layar utama |
 
-Layar utama berisi Manajemen PPIC; tombol **Jelajahi lembah** membuka dunia 3D dan Esc (di HP: ikon rumah) kembali. Ketuk karakternya untuk menyapa.
+Menu ada di satu bar bawah. **Data job** menampilkan sheet JOB; **Jelajahi** membuka dunia 3D dan Esc (di HP: ikon rumah) kembali. Ketuk karakternya untuk menyapa.
 
 | Tombol | HP | Aksi |
 | --- | --- | --- |
@@ -48,8 +48,8 @@ Lalu commit `index.html`, `play/`, dan push. Alamat lama `/valley/` mengalihkan 
 ```
 src/
   main.ts            bootstrap, loop, layar jeda
-  ui/                layar utama
-  ppic/              pesanan dari Google Sheet, modul perencanaan, stok, produksi
+  jobs/              data job dari Google Sheet dan tabelnya
+  ui/                gambar layar muat dan ikon
   core/              pemuatan aset, input, sentuh, pengaturan, pengatur FPS
   shared/            layout dunia dan noise, dipakai runtime dan tools/bake
   world/             terrain, air, langit, rumput, vegetasi, penempatan objek
@@ -66,6 +66,6 @@ public/assets/       hasil bake yang dimuat game
 - **Input baru:** panggil `press`, `steer`, `turn`, dan `zoom` pada `Input` (`src/core/input.ts`), seperti `TouchControls`.
 - **Jurus pedang:** pose di `tools/bake/moves.ts`, waktu tebasan di `COMBO` pada `src/player/player.ts`.
 - **Ganti karakter:** ubah `CHARACTER` di `src/core/assets.ts`; klip dan tulang yang diperlukan ada di ASSETS.md.
-- **Pesanan:** `src/ppic/orders.ts` membaca Google Sheet lewat link yang disimpan di browser. Jangan tulis ID sheet di kode, karena repo ini publik. Kolom yang tampil ada di `COLUMNS`.
-- **Modul lain:** kolom dan pilihan Perencanaan, Stok, dan Produksi ada di `src/ppic/store.ts`.
+- **Data job:** `src/jobs/book.ts` mengunduh sheet JOB lewat Sheets API memakai akun Google yang login, dan `src/jobs/panel.ts` menampilkannya. Yang bisa melihat ditentukan oleh setelan berbagi sheet. Jangan tulis ID sheet di kode, karena repo ini publik; link sekali buka: `https://ancientlightelf.github.io/AF/#sheet=<ID>`.
+- **Login Google:** aktifkan Google Sheets API di Google Cloud Console, buat OAuth client jenis *Web application* dengan origin `https://ancientlightelf.github.io`, lalu isi `CLIENT_ID` di `src/jobs/config.ts`.
 - **Aset:** lihat [ASSETS.md](ASSETS.md).

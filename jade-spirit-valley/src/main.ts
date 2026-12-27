@@ -11,24 +11,16 @@ import { installFog } from './render/atmosphere.ts';
 import { Backdrop } from './render/backdrop.ts';
 import { Pipeline } from './render/pipeline.ts';
 import { time } from './render/surface.ts';
-import { OrderBook } from './ppic/orders.ts';
-import { Store } from './ppic/store.ts';
-import { Hub } from './ui/hub.ts';
+import { JobBook } from './jobs/book.ts';
+import { JobPanel } from './jobs/panel.ts';
 import { World } from './world/world.ts';
-import '@fontsource/philosopher/latin-400.css';
-import '@fontsource/philosopher/latin-700.css';
-import '@fontsource/alegreya-sans/latin-400.css';
-import '@fontsource/alegreya-sans/latin-700.css';
+import '@fontsource-variable/plus-jakarta-sans/wght.css';
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = element<HTMLCanvasElement>('view'), loading = element('loading'), status = element('status'), screen = element('hub');
 
 /** What the fox says when touched. */
 const REPLIES = { laugh: ['Hihihi!', 'Haha, geli!', 'Kamu lucu sekali!'], shy: ['Ah, aku jadi malu…', 'Jangan dilihat terus…', 'E-eh, ada apa?'] };
-
-// The orders download runs beside the loading of the valley.
-const book = new OrderBook();
-void book.load();
 
 async function start(): Promise<void> {
   const settings = loadSettings(), quality = detectQuality(settings.quality);
@@ -102,7 +94,12 @@ async function start(): Promise<void> {
   const meter = element('meter'), dialog = element<HTMLDialogElement>('settings');
   bindSettings(dialog, settings, () => { pacer.reset(); refit(); meter.hidden = !settings.meter; });
   meter.hidden = !settings.meter;
-  const hub = new Hub(screen, new Store(), book);
+  const jobs = element<HTMLDialogElement>('jobs'), help = element<HTMLDialogElement>('help'), panel = new JobPanel(jobs, new JobBook());
+  // The settings stay out of this, so changes show behind them.
+  const covered = () => jobs.open || help.open;
+  element('open-jobs').addEventListener('click', () => panel.open());
+  element('open-settings').addEventListener('click', () => dialog.showModal());
+  element('open-help').addEventListener('click', () => help.showModal());
 
   const pause = (paused: boolean) => {
     input.enabled = !paused;
@@ -129,7 +126,7 @@ async function start(): Promise<void> {
     bubble.hidden = true;
     bubble.textContent = lines[Math.floor(Math.random() * lines.length)];
     bubble.style.left = `${Math.min(x + (bottom - top) * 0.12, innerWidth - 236)}px`;
-    bubble.style.top = `${Math.max(top + 10, innerWidth < innerHeight ? 160 : 70)}px`;
+    bubble.style.top = `${Math.max(top + 10, 60)}px`;
     void bubble.offsetWidth;
     bubble.hidden = false;
     clearTimeout(silence);
@@ -138,7 +135,7 @@ async function start(): Promise<void> {
   element('enter').addEventListener('click', () => { pause(false); canvas.focus(); if (!touch.active) input.lock(); });
   document.addEventListener('pointerlockchange', () => { if (!input.locked) pause(true); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
-  addEventListener('keydown', (e) => { if (e.code === 'Escape' && !hub.covered) pause(true); });
+  addEventListener('keydown', (e) => { if (e.code === 'Escape' && !covered()) pause(true); });
 
   // Compile everything behind the loading screen.
   pause(false);
@@ -153,7 +150,7 @@ async function start(): Promise<void> {
   renderer.setAnimationLoop((now) => {
     const dt = pacer.tick(now);
     // The scene behind an open panel can rest.
-    if (!dt || (hub.covered && !stale)) return;
+    if (!dt || (covered() && !stale)) return;
     stale = false;
     frame(dt);
     if (settings.meter && now - shown > 500) { shown = now; meter.textContent = `${Math.round(pacer.rate)} FPS · ${canvas.width}×${canvas.height}`; }

@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Jade Spirit Valley</title>
     <link rel="icon" href="./play/avatar-COLMnwj4.webp" />
-    <script type="module" crossorigin src="./play/index-BLqY1Izk.js"></script>
-    <link rel="stylesheet" crossorigin href="./play/index-wGSE8O2C.css">
+    <script type="module" crossorigin src="./play/index-BIPT7sF5.js"></script>
+    <link rel="stylesheet" crossorigin href="./play/index-RSXDWdel.css">
   </head>
   <body>
     <canvas id="view" tabindex="0" aria-label="Jade Spirit Valley"></canvas>
@@ -18,61 +18,13 @@
       </div>
     </div>
     <main id="hub" hidden>
-      <svg width="0" height="0" aria-hidden="true"><defs>
-        <linearGradient id="violet"><stop stop-color="#6d3fd0" /><stop offset=".4" stop-color="#c39bff" /><stop offset="1" stop-color="#5a2fb4" /></linearGradient>
-        <linearGradient id="silver"><stop stop-color="#8d93b8" /><stop offset=".4" stop-color="#f6f7ff" /><stop offset="1" stop-color="#7f86ad" /></linearGradient>
-      </defs></svg>
-      <header>
-        <button id="profile" data-open="profile-dialog" aria-label="Ubah profil">
-          <span class="avatar"></span>
-          <span class="who"><b id="profile-name"></b><span class="rank"><small id="level"></small><progress max="1" value="0" aria-label="Kemajuan level: 5 rencana atau produksi selesai per level"></progress></span><small id="profile-role"></small></span>
-        </button>
-        <div class="figures">
-          <button data-open="runs" class="chip" data-new title="Hasil produksi baik. Ketuk untuk mencatat produksi."><svg viewBox="0 0 24 24" class="gem" aria-hidden="true"><path fill="#b79bff" d="m12 2 6 7-6 13L6 9z"/><path fill="#7c5cf0" d="m12 2 6 7-6 13z"/><path fill="#e6dcff" d="m12 2 2.5 7L12 22 9.5 9z"/></svg><span class="sr">Hasil produksi</span><b id="output">0</b><i>+</i></button>
-          <button data-open="orders" class="chip" title="Jumlah pesanan di sheet JOB"><svg viewBox="0 0 24 24" class="gem" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#f0b94f"/><circle cx="12" cy="12" r="7.2" fill="none" stroke="#a86a1c" stroke-width="1.5"/><path fill="#a86a1c" d="M10.2 8.2h3.6v2h2v3.6h-2v2h-3.6v-2h-2v-3.6h2z"/></svg><span class="sr">Jumlah pesanan</span><b id="jobs">0</b></button>
-          <button id="mail" class="round" data-open="report" aria-label="Pemberitahuan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 7 9-7"/></svg><i class="badge" hidden></i></button>
-          <button class="round" data-open="settings" aria-label="Pengaturan"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M18.4 12.0 21.6 12.0 M16.5 16.5 18.8 18.8 M12.0 18.4 12.0 21.6 M7.5 16.5 5.2 18.8 M5.6 12.0 2.4 12.0 M7.5 7.5 5.2 5.2 M12.0 5.6 12.0 2.4 M16.5 7.5 18.8 5.2"/><circle cx="12" cy="12" r="6.4"/></svg></button>
-        </div>
-      </header>
-      <section class="modules" aria-labelledby="modules-title">
-        <div class="banner">
-          <svg viewBox="0 0 160 40" aria-hidden="true"><path d="M158 20H98c-14 0-20-12-34-12-9 0-14 6-14 11 0 6 8 8 11 3M98 20c-14 0-22 13-40 13-16 0-22-10-36-10-8 0-14 3-20 7M120 14c-10-7-18-8-26-6"/></svg>
-          <h1 id="modules-title">Manajemen PPIC</h1>
-          <svg viewBox="0 0 160 40" aria-hidden="true"><path d="M158 20H98c-14 0-20-12-34-12-9 0-14 6-14 11 0 6 8 8 11 3M98 20c-14 0-22 13-40 13-16 0-22-10-36-10-8 0-14 3-20 7M120 14c-10-7-18-8-26-6"/></svg>
-        </div>
-        <div class="cards">
-          <button class="card orders" data-open="orders">
-            <svg class="art" viewBox="0 0 200 110" aria-hidden="true"><g><rect x="62" y="14" width="62" height="82" rx="6" fill="#b98148"/><rect x="67" y="22" width="52" height="69" rx="3" fill="#f7f3ff"/><path fill="#e8c07a" d="M80 18c0-4 5-4 6-8 1-6 13-6 14 0 1 4 6 4 6 8v6H80z"/><g fill="none" stroke-linecap="round" stroke-width="3.5"><path stroke="#6a4fd8" d="m74 39 4 4 6-8M74 57l4 4 6-8M74 75l4 4 6-8"/><path stroke="#b3a8dd" d="M91 40h21M91 58h21M91 76h15"/></g></g><g transform="translate(112 42) scale(1.05)"><path fill="#c98a52" d="M0 12 26 20v34L0 45z"/><path fill="#e2aa70" d="M26 20 54 12v33L26 54z"/><path fill="#f3c793" d="M0 12 28 5l26 7-28 8z"/><path fill="#fff" fill-opacity=".55" d="m12 9 27 8v8l-5 1.5v-8L8 10z"/></g></svg>
-            <span class="plate"><b>Pesanan</b><small>Pesanan pelanggan</small></span><svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 7 7-7 7M12 5l7 7-7 7" /></svg>
-            <i class="badge" hidden></i>
-          </button>
-          <button class="card plans" data-open="plans">
-            <svg class="art" viewBox="0 0 200 110" aria-hidden="true"><rect x="62" y="16" width="70" height="78" rx="7" fill="#eef0ff"/><path fill="#7f6bea" d="M69 16h56a7 7 0 0 1 7 7v13H62V23a7 7 0 0 1 7-7z"/><g fill="#a9b4ee"><rect x="71" y="43" width="8.5" height="8.5" rx="1.5"/><rect x="83" y="43" width="8.5" height="8.5" rx="1.5"/><rect x="95" y="43" width="8.5" height="8.5" rx="1.5"/><rect x="107" y="43" width="8.5" height="8.5" rx="1.5"/><rect x="119" y="43" width="8.5" height="8.5" rx="1.5"/><rect x="71" y="55" width="8.5" height="8.5" rx="1.5"/><rect x="83" y="55" width="8.5" height="8.5" rx="1.5"/><rect x="95" y="55" width="8.5" height="8.5" rx="1.5"/><rect x="107" y="55" width="8.5" height="8.5" rx="1.5"/><rect x="119" y="55" width="8.5" height="8.5" rx="1.5"/><rect x="71" y="67" width="8.5" height="8.5" rx="1.5"/><rect x="83" y="67" width="8.5" height="8.5" rx="1.5"/><rect x="95" y="67" width="8.5" height="8.5" rx="1.5"/><rect x="107" y="67" width="8.5" height="8.5" rx="1.5"/><rect x="119" y="67" width="8.5" height="8.5" rx="1.5"/><rect x="71" y="79" width="8.5" height="8.5" rx="1.5"/><rect x="83" y="79" width="8.5" height="8.5" rx="1.5"/><rect x="95" y="79" width="8.5" height="8.5" rx="1.5"/><rect x="107" y="79" width="8.5" height="8.5" rx="1.5"/><rect x="119" y="79" width="8.5" height="8.5" rx="1.5"/></g><path stroke="#e8c07a" stroke-width="4" stroke-linecap="round" d="M80 10v12M97 10v12M114 10v12"/><circle cx="136" cy="74" r="24" fill="#3a3f6e"/><circle cx="136" cy="74" r="19.5" fill="#fdfbff"/><path fill="none" stroke="#2b2f5c" stroke-width="3" stroke-linecap="round" d="M136 62v12l9 6"/><g fill="#2b2f5c"><circle cx="136" cy="58" r="1.3"/><circle cx="152" cy="74" r="1.3"/><circle cx="136" cy="90" r="1.3"/><circle cx="120" cy="74" r="1.3"/></g></svg>
-            <span class="plate"><b>Perencanaan</b><small>Jadwal produksi</small></span><svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 7 7-7 7M12 5l7 7-7 7" /></svg>
-            <i class="badge" hidden></i>
-          </button>
-          <button class="card stock" data-open="stock">
-            <svg class="art" viewBox="0 0 200 110" aria-hidden="true"><path fill="url(#violet)" d="M88 18v68a15.0 5.0 0 0 0 30 0V18z"/><ellipse cx="103.0" cy="18" rx="15.0" ry="5.0" fill="#d9b8ff"/><ellipse cx="103.0" cy="18" rx="4.285714285714286" ry="1.5" fill="#4a3f7a"/><path fill="url(#silver)" d="M122 32v56a16.0 5.333333333333333 0 0 0 32 0V32z"/><ellipse cx="138.0" cy="32" rx="16.0" ry="5.333333333333333" fill="#f4f4fb"/><ellipse cx="138.0" cy="32" rx="4.571428571428571" ry="1.6" fill="#4a3f7a"/><path fill="url(#silver)" d="M52 48v40a16.0 5.333333333333333 0 0 0 32 0V48z"/><ellipse cx="68.0" cy="48" rx="16.0" ry="5.333333333333333" fill="#f4f4fb"/><ellipse cx="68.0" cy="48" rx="4.571428571428571" ry="1.6" fill="#4a3f7a"/><g transform="translate(142 56) scale(0.72)"><path fill="#c98a52" d="M0 12 26 20v34L0 45z"/><path fill="#e2aa70" d="M26 20 54 12v33L26 54z"/><path fill="#f3c793" d="M0 12 28 5l26 7-28 8z"/><path fill="#fff" fill-opacity=".55" d="m12 9 27 8v8l-5 1.5v-8L8 10z"/></g></svg>
-            <span class="plate"><b>Stok</b><small>Bahan dan barang jadi</small></span><svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 7 7-7 7M12 5l7 7-7 7" /></svg>
-            <i class="badge" hidden></i>
-          </button>
-          <button class="card runs" data-open="runs">
-            <svg class="art" viewBox="0 0 200 110" aria-hidden="true"><g><rect x="26" y="76" width="148" height="9" rx="4.5" fill="#39406b"/><g fill="#c7cbe6"><circle cx="34" cy="80.5" r="2.6"/><circle cx="52" cy="80.5" r="2.6"/><circle cx="70" cy="80.5" r="2.6"/><circle cx="88" cy="80.5" r="2.6"/><circle cx="106" cy="80.5" r="2.6"/><circle cx="124" cy="80.5" r="2.6"/><circle cx="142" cy="80.5" r="2.6"/><circle cx="160" cy="80.5" r="2.6"/></g><path fill="#2c3259" d="M36 85h7v13h-7zM157 85h7v13h-7z"/><path fill="#8b92b8" d="M54 34h12v42H54zM112 34h12v42h-12z"/><path fill="#e8b45c" d="M48 24h82v12H48z"/><path fill="#5b628e" d="M80 36h18v14H80z"/><path fill="#c7cbe6" d="M86 50h6v14h-6z"/><path fill="#7ce0ff" d="m83 64 6 9 6-9z"/><rect x="134" y="38" width="36" height="38" rx="3" fill="#aab0cf"/><rect x="140" y="44" width="24" height="15" rx="2" fill="#27305e"/><path fill="none" stroke="#7ce0ff" stroke-width="2" d="m143 55 5-5 4 3 8-6"/><circle cx="144" cy="67" r="2.5" fill="#7be08f"/><circle cx="152" cy="67" r="2.5" fill="#e8b45c"/></g><g transform="translate(66 58) scale(0.34)"><path fill="#c98a52" d="M0 12 26 20v34L0 45z"/><path fill="#e2aa70" d="M26 20 54 12v33L26 54z"/><path fill="#f3c793" d="M0 12 28 5l26 7-28 8z"/><path fill="#fff" fill-opacity=".55" d="m12 9 27 8v8l-5 1.5v-8L8 10z"/></g><g transform="translate(100 58) scale(0.34)"><path fill="#c98a52" d="M0 12 26 20v34L0 45z"/><path fill="#e2aa70" d="M26 20 54 12v33L26 54z"/><path fill="#f3c793" d="M0 12 28 5l26 7-28 8z"/><path fill="#fff" fill-opacity=".55" d="m12 9 27 8v8l-5 1.5v-8L8 10z"/></g></svg>
-            <span class="plate"><b>Produksi</b><small>Pantau mesin dan hasil</small></span><svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 7 7-7 7M12 5l7 7-7 7" /></svg>
-            <i class="badge" hidden></i>
-          </button>
-        </div>
-      </section>
-      <footer>
-        <button class="notice" data-open="report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12h-9l-5 4v-4H3zM8 10h.01M12 10h.01M16 10h.01"/></svg><span><span id="welcome"></span><span id="notice"></span></span></button>
-        <nav aria-label="Menu utama">
-          <button class="current" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4c3 3 4 7 0 13-4-6-3-10 0-13zM12 17c-5 0-8-2-9-7 4 0 7 2 9 7zM12 17c5 0 8-2 9-7-4 0-7 2-9 7zM7.5 11C6 9 6 7 6.5 5.5 9 6 10 7 10.4 8M16.5 11c1.5-2 1.5-4 1-5.5-2.5.5-3.5 1.5-3.9 2.5M6 20h12"/></svg><span>Beranda</span></button>
-          <button data-open="report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18h17M8 17v-5M12 17V8M16 17v-7M20 17V5"/></svg><span>Laporan</span></button>
-          <button data-open="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M18.4 12.0 21.6 12.0 M16.5 16.5 18.8 18.8 M12.0 18.4 12.0 21.6 M7.5 16.5 5.2 18.8 M5.6 12.0 2.4 12.0 M7.5 7.5 5.2 5.2 M12.0 5.6 12.0 2.4 M16.5 7.5 18.8 5.2"/><circle cx="12" cy="12" r="6.4"/></svg><span>Pengaturan</span></button>
-          <button data-open="help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1 .8-1 1.7M12 17h.01"/></svg><span>Bantuan</span></button>
-        </nav>
-        <button id="enter"><svg viewBox="0 0 48 32" aria-hidden="true"><path d="M3 4c14 3 28 3 42 0v4c-14 2.5-28 2.5-42 0zM9 14h30M14 9v21M34 9v21M24 9v5"/></svg><span>Jelajahi lembah</span></button>
-      </footer>
+      <h1 class="sr">Jade Spirit Valley</h1>
+      <nav aria-label="Menu utama">
+        <button id="open-jobs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 14.5h16M10 10v9"/></svg><span>Data job</span></button>
+        <button id="enter"><svg viewBox="0 0 48 32" aria-hidden="true"><path d="M3 4c14 3 28 3 42 0v4c-14 2.5-28 2.5-42 0zM9 14h30M14 9v21M34 9v21M24 9v5"/></svg><span>Jelajahi</span></button>
+        <button id="open-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M18.4 12.0 21.6 12.0 M16.5 16.5 18.8 18.8 M12.0 18.4 12.0 21.6 M7.5 16.5 5.2 18.8 M5.6 12.0 2.4 12.0 M7.5 7.5 5.2 5.2 M12.0 5.6 12.0 2.4 M16.5 7.5 18.8 5.2"/><circle cx="12" cy="12" r="6.4"/></svg><span>Pengaturan</span></button>
+        <button id="open-help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1 .8-1 1.7M12 17h.01"/></svg><span>Bantuan</span></button>
+      </nav>
     </main>
     <div id="touch" hidden>
       <div id="stick-zone"></div>
@@ -110,22 +62,14 @@
         <button id="done" class="gold">Selesai</button>
       </form>
     </dialog>
-    <dialog id="sheet" aria-labelledby="sheet-title">
-      <header><h2 id="sheet-title"></h2><button class="close" aria-label="Tutup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
-      <div class="sheet-body"></div>
-    </dialog>
-    <dialog id="profile-dialog" aria-labelledby="profile-title">
-      <form method="dialog" class="fields">
-        <h2 id="profile-title">Profil</h2>
-        <label><span>Nama</span><input name="name" maxlength="40" autocomplete="name" /></label>
-        <label><span>Jabatan</span><input name="role" maxlength="40" autocomplete="organization-title" /></label>
-        <button class="gold">Simpan</button>
-      </form>
+    <dialog id="jobs" aria-labelledby="jobs-title">
+      <header><h2 id="jobs-title">Data job</h2><button class="close" aria-label="Tutup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+      <div class="panel-body"></div>
     </dialog>
     <dialog id="help" aria-labelledby="help-title">
       <form method="dialog">
         <h2 id="help-title">Bantuan</h2>
-        <section><h3>Manajemen PPIC</h3><p>Pesanan menampilkan job order dari Google Sheet dan tidak mengubahnya. Jadwal, stok, dan produksi yang kamu catat tersimpan di browser ini saja, jadi tidak muncul di perangkat lain.</p></section>
+        <section><h3>Data job</h3><p>Menampilkan semua kolom sheet JOB dari Google Sheet, tanpa mengubahnya. Login dengan email yang punya akses ke sheet itu. Ketuk satu baris untuk membaca isinya lengkap.</p></section>
         <section><h3>Menjelajah lembah</h3>
           <dl class="keys"><div><dt>W A S D</dt><dd>Bergerak</dd></div><div><dt>Mouse</dt><dd>Melihat</dd></div><div><dt>Shift</dt><dd>Sprint</dd></div><div><dt>Spasi</dt><dd>Lompat</dd></div><div><dt>Klik kiri / J</dt><dd>Pedang</dd></div><div><dt>Klik kanan / F</dt><dd>Sihir</dd></div><div><dt>G</dt><dd>Menari</dd></div><div><dt>H</dt><dd>Tertawa malu</dd></div><div><dt>V</dt><dd>Senyum</dd></div><div><dt>Scroll</dt><dd>Jarak kamera</dd></div><div><dt>Esc</dt><dd>Kembali ke beranda</dd></div></dl>
           <dl class="gestures"><div><dt>Jempol kiri</dt><dd>Bergerak, dorong jauh untuk sprint</dd></div><div><dt>Geser layar</dt><dd>Melihat</dd></div><div><dt>Cubit</dt><dd>Jarak kamera</dd></div><div><dt>Tombol kanan</dt><dd>Pedang, sihir, lompat</dd></div><div><dt>Ketuk karakter</dt><dd>Menyapa</dd></div><div><dt>Ikon rumah</dt><dd>Kembali ke beranda</dd></div></dl>

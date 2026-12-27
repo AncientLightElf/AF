@@ -24,12 +24,10 @@ export class ThirdPersonCamera {
     this.distance = MathUtils.clamp(this.distance + look.zoom * 0.5, 2, 9);
 
     if (this.portrait) {
-      // Wide screens put the character left of the cards, upright ones above them.
-      const wide = this.camera.aspect > 1, distance = wide ? 2.75 : 3.3, side = wide ? 0.32 * Math.min(1.78, this.camera.aspect) : 0.05;
+      // Wide screens show her from the thighs up, upright ones in full above the menu bar.
+      const wide = this.camera.aspect > 1, distance = wide ? 2.75 : 4.1;
       this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-      this.camera.position.set(target.x, target.y + (wide ? 1.2 : 1.02), target.z).addScaledVector(this.forward, -distance);
-      this.camera.position.x += Math.cos(this.yaw) * side;
-      this.camera.position.z -= Math.sin(this.yaw) * side;
+      this.camera.position.set(target.x, target.y + (wide ? 1.2 : 0.86), target.z).addScaledVector(this.forward, -distance);
       this.camera.rotation.set(0, this.yaw, 0, 'YXZ');
       this.camera.fov = 30;
       this.camera.updateProjectionMatrix();
