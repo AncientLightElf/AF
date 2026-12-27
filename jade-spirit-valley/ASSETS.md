@@ -39,6 +39,7 @@ Situs Poly Haven tidak bisa diakses dari lingkungan tempat project ini dibuat, j
 ## Wajah Fox Spirit
 
 - `tools/bake/portrait.ts` membuat peta wajah 2K (warna, pori, roughness), iris, dan helai rambut.
+- `tools/bake/likeness.ts` mencocokkan wajah ke `tools/bake/reference/fox-face.png` (potongan gambar referensi): pose kamera dihitung dari titik `MARKS` di `fox.ts`, mesh ditarik ke titik itu, lalu warna wajahnya diproyeksikan ke tekstur.
 - Bentuk wajah diatur di `sculptFace`, riasan di `faceMaps`. Jalankan `npm run bake:fox` setelah mengubahnya.
 - Subsurface scattering ada di `src/player/skin.ts` dan hanya berlaku di game, untuk material berawalan `skin`.
 

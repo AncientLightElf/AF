@@ -7,6 +7,7 @@ import { KHRMaterialsAnisotropy, KHRMaterialsClearcoat } from '@gltf-transform/e
 import { resample } from '@gltf-transform/functions';
 import { createDocument, loadTexture, writeGLB } from './gltf.ts';
 import { createHuman, DATA, type ExtraBone, type ExtraMotion, type Influence, type Part, type Sculpt } from './human.ts';
+import { fitLikeness, type Fit, type Mark } from './likeness.ts';
 import { faceMaps, hairGuides, irises, refine, strandSheet } from './portrait.ts';
 
 type RGB = [number, number, number];
@@ -68,11 +69,41 @@ const sculptFace: Sculpt = (landmark) => {
     p.x -= s * ax * 0.2 * bump(p.x, p.y - (eye.y + mouth.y) / 2 + 0.008, 0.02, 0.013) * smoothstep(mouth.z - 0.008, mouth.z + 0.004, p.z);
   };
 };
+/** Points on the sculpted face paired with pixels of the reference portrait. */
+const MARKS: Mark[] = [
+  { name: 'eye inner', at: [0.0135, 1.621], left: [864, 157], right: [832, 167] },
+  { name: 'eye outer', at: [0.0455, 1.6235], left: [892, 147], right: [796, 178] },
+  { name: 'lid upper', at: [0.028, 1.6265], left: [877, 145.5], right: [814, 164] },
+  { name: 'lid lower', at: [0.028, 1.6165], left: [880, 157], right: [813, 178] },
+  { name: 'brow inner', at: [0.011, 1.636], left: [857, 131.5], right: [826, 145], weight: 0.7 },
+  { name: 'brow mid', at: [0.027, 1.6395], left: [871, 128], right: [808, 148], weight: 0.7 },
+  { name: 'brow outer', at: [0.05, 1.634], left: [889, 131], right: [788, 159], weight: 0.6 },
+  { name: 'nose tip', at: [0, 1.589], mid: [873, 184] },
+  { name: 'nose base', at: [0, 1.578], mid: [867, 195] },
+  { name: 'nose wing', at: [0.012, 1.583], left: [876, 189], right: [849, 195], weight: 0.8 },
+  { name: 'lip corner', at: [0.0195, 1.56], left: [889, 212], right: [850, 226] },
+  { name: 'lip top', at: [0, 1.57], mid: [875, 202] },
+  { name: 'lip seam', at: [0, 1.5585], mid: [872, 213] },
+  { name: 'lip bottom', at: [0, 1.546], mid: [872, 229] },
+  { name: 'chin', at: [0, 1.526], mid: [879, 256], weight: 0.7 },
+  { name: 'forehead', at: [0, 1.67], mid: [833, 97], weight: 0.4 },
+];
+let likeness!: Fit;
+const sculptLikeness: Sculpt = (landmark, surface) => {
+  likeness = fitLikeness(MARKS, surface, 0.35, 0.022);
+  const eye = landmark('eye.L'), shift = eye.clone();
+  likeness.warp(shift);
+  shift.sub(eye);
+  return (p, vertex) => {
+    // Eyeballs move as a whole so the irises stay round.
+    if (vertex >= 13380 && Math.hypot(Math.abs(p.x) - eye.x, p.y - eye.y, p.z - eye.z) < 0.0135) { p.x += Math.sign(p.x) * shift.x; p.y += shift.y; p.z += shift.z; } else likeness.warp(p);
+  };
+};
 /** Slim adult build: average and slender macro shapes blended. */
 const SLIM = 0.5, BUILD = 'female-young-averagemuscle';
 const paired = (side: string): [string, number][] => [
   ['eyes/_-eye-scale-incr', 0.8], ['eyes/_-eye-corner2-up', 0.25], ['eyes/_-eye-height3-incr', 0.15], ['eyes/_-eye-bag-decr', 0.5],
-  ['cheek/_-cheek-volume-incr', 0.1], ['armslegs/_-hand-scale-decr', 0.35],
+  ['cheek/_-cheek-volume-decr', 0.15], ['armslegs/_-hand-scale-decr', 0.35],
 ].map(([name, weight]) => [(name as string).replace('_', side), weight as number]);
 const { J, slot, landmark, proxy, body, assemble } = createHuman([
   ...([['averageweight', 1 - SLIM], ['minweight', SLIM]] as const).flatMap(([mass, share]): [string, number][] => [
@@ -84,7 +115,7 @@ const { J, slot, landmark, proxy, body, assemble } = createHuman([
   ['mouth/mouth-scale-horiz-decr', 0.2], ['mouth/mouth-scale-vert-decr', 0.2], ['mouth/mouth-cupidsbow-incr', 0.3], ['mouth/mouth-trans-backward', 0.2], ['expression/units/asian/mouth-corner-puller', 0.1],
   ['eyebrows/eyebrows-trans-up', 0.4], ['neck/neck-scale-horiz-decr', 0.35], ['neck/neck-scale-depth-decr', 0.25],
   ...paired('l'), ...paired('r'),
-], extra, sculptFace);
+], extra, [sculptFace, sculptLikeness]);
 
 /** Smooth weights along a bone chain; `t` runs from 0 at the first joint to 1 at the end. */
 function chain(names: string[], t: number, root?: string): Influence {
@@ -434,7 +465,7 @@ const island = (() => {
   return new Set(full.faces.filter((_, i) => find(full.uvFaces[i][0]) === target));
 })();
 const isFace = (f: number[]) => island.has(f) && isHead(f) && f.every((v) => full.positions[v].z > FACE_BACK && full.positions[v].y > landmark('eye.L').y - 0.13);
-const SKIN_TINT: RGB = [1.035, 1.045, 1.1];
+const SKIN_TINT: RGB = [1.02, 0.985, 1.1];
 const hands = select((f) => f.some((v) => handShare(v) > 0.35));
 
 const hair = proxy('hair_culturalibre_hair_01');
@@ -470,7 +501,10 @@ eyes.colors = eyes.positions.map((p) => { const k = lerp(1, 0.42, smoothstep(0.0
 function buildFace() {
   const low = landmark('oris01'), high = landmark('oris05'), mid = full.positions.filter((p) => Math.abs(p.x) < 0.006 && p.y < eyeball.y - 0.01 && p.y > high.y + 0.008);
   const nose = mid.reduce((a, b) => (b.z > a.z ? b : a));
-  return faceMaps(refine(select(isFace)), DATA + 'textures/skin_young_asian_female.jpg', SKIN_TINT, { eye: eyeball, mouth: low.add(high).multiplyScalar(0.5), nose, lashes: lashes.positions, hair: hair.positions });
+  return faceMaps(refine(select(isFace)), DATA + 'textures/skin_young_asian_female.jpg', SKIN_TINT, { eye: eyeball, mouth: low.add(high).multiplyScalar(0.5), nose, lashes: lashes.positions, hair: hair.positions }, {
+    file: new URL('./reference/fox-face.png', import.meta.url).pathname, corner: [765, 85], fit: likeness,
+    clear: [[812, 100], [850, 97], [860, 112], [864, 127], [890, 129], [899, 150], [905, 178], [906, 215], [898, 240], [886, 254], [838, 251], [817, 236], [803, 208], [792, 183], [790, 158], [809, 140]],
+  });
 }
 
 /** Strand cards over the hair sheets for volume, plus swept bangs and fine hairs along the hairline. */
@@ -505,24 +539,24 @@ function buildStrands(): Mesh {
 
   const shell = [...headPart.faces.flat().map((v) => full.positions[v]), ...hair.positions].filter((p) => p.z > 0 && p.y > eyeball.y - 0.16);
   const surface = (x: number, y: number) => { let z = -1; for (const p of shell) if (Math.abs(p.x - x) < 0.009 && Math.abs(p.y - y) < 0.009 && p.z > z) z = p.z; return z < 0 ? 0.06 : z; };
-  const sweep = (points: [number, number][], lift: number, bow: number, width: number) => {
-    const curve = new CatmullRomCurve3(points.map(([x, y]) => new Vector3(x, eyeball.y + y, 0))), raw = curve.getPoints(15);
-    const z = raw.map((p) => surface(p.x, p.y)), soft = z.map((_, k) => { let s = 0, n = 0; for (let d = -2; d <= 2; d++) if (z[k + d] !== undefined) { s += z[k + d]; n++; } return Math.max(z[k] - 0.002, s / n); });
-    const path = raw.map((p, k) => p.setZ(soft[k] - 0.006 * Math.max(0, 1 - k / 2) + lift * Math.min(1, k / 3) + bow * Math.sin((k / 15) * Math.PI)));
-    strip(path, path.map((p) => new Vector3(p.x * 6, 0.15, 1).normalize()), path.map(() => head), width);
+  const sweep = (points: [number, number][], lift: number, bow: number, width: number, wide = 1) => {
+    const curve = new CatmullRomCurve3(points.map(([x, y]) => new Vector3(x, eyeball.y + y, 0))), raw = curve.getPoints(24);
+    const z = raw.map((p) => surface(p.x, p.y)), soft = z.map((_, k) => { let s = 0, n = 0; for (let d = -5; d <= 5; d++) if (z[k + d] !== undefined) { s += z[k + d]; n++; } return Math.max(z[k] - 0.003, s / n); });
+    const path = raw.map((p, k) => p.setZ(soft[k] - 0.006 * Math.max(0, 1 - k / 2) + lift * Math.min(1, k / 4) + bow * Math.sin((k / 24) * Math.PI)));
+    strip(path, path.map((p) => new Vector3(p.x * 6, 0.15, 1).normalize()), path.map(() => head), width, wide);
   };
   const part = -0.016;
   for (const side of [-1, 1]) {
     for (let k = 0; k < 34; k++) {
       const s = k / 34, j = () => between(-0.004, 0.004), reach = between(0.85, 1.12);
       sweep([
-        [part + side * (0.003 + s * 0.03) + j() * 0.4, H * lerp(0.8, 0.88, s)], [part + side * lerp(0.016, 0.044, s) + j() * 0.5, H * 0.62 - s * 0.006],
-        [side * lerp(0.047, 0.068, s) + j(), H * 0.26 + j()], [side * lerp(0.066, 0.079, s) + j(), -0.022 * reach + j()], [side * lerp(0.066, 0.082, s) + j() * 1.6, -0.075 * reach + j() * 3],
+        [part + side * (0.003 + s * 0.03) + j() * 0.4, H * lerp(0.8, 0.88, s)], [part + side * lerp(0.026, 0.05, s) + j() * 0.5, H * 0.62 - s * 0.006],
+        [side * lerp(0.053, 0.072, s) + j(), H * 0.28 + j()], [side * lerp(0.064, 0.08, s) + j(), -0.022 * reach + j()], [side * lerp(0.062, 0.08, s) + j() * 1.6, -0.075 * reach + j() * 3],
       ], between(0.002, 0.007), between(0.002, 0.008), between(0.0045, 0.0085));
     }
-    for (let k = 0; k < 9; k++) {
-      const s = k / 9;
-      sweep([[part + side * between(0.002, 0.012), H * 0.76], [part + side * lerp(0.012, 0.03, s), H * 0.5], [side * lerp(0.022, 0.052, s), H * 0.2], [side * lerp(0.04, 0.066, s), between(-0.02, 0)], [side * lerp(0.05, 0.068, s), between(-0.07, -0.03)]], 0.004, 0.005, between(0.0022, 0.004));
+    for (let k = 0; k < 10; k++) {
+      const s = k / 10;
+      sweep([[part + side * between(0.002, 0.012), H * 0.76], [part + side * lerp(0.012, 0.03, s), H * 0.5], [side * lerp(0.022, 0.052, s), H * 0.2], [side * lerp(0.044, 0.064, s), between(-0.02, 0)], [side * lerp(0.054, 0.068, s), between(-0.07, -0.03)]], 0.003, 0.004, between(0.0014, 0.0026), 0.4);
     }
   }
   return mesh;
@@ -585,10 +619,10 @@ const materials = {
   veil: cloth('veil', 0.5).setDoubleSided(true).setAlphaMode('BLEND').setBaseColorFactor([0.62, 0.02, 0.035, 0.6]),
   fur: cutout('fur', 0.4).setEmissiveFactor([0.08, 0.06, 0.06]).setRoughnessFactor(0.9).setBaseColorTexture(await texture('fur_strands', await strands())),
   ear: cloth('ear', 0.9).setDoubleSided(true),
-  strands: cutout('hair_strands', 0.35).setRoughnessFactor(0.4).setBaseColorFactor([0.034, 0.027, 0.029, 1]).setBaseColorTexture(await texture('hair_strands', await strandSheet())).setExtension('KHR_materials_anisotropy', silk),
+  strands: cutout('hair_strands', 0.35).setRoughnessFactor(0.4).setBaseColorFactor([0.017, 0.0125, 0.013, 1]).setBaseColorTexture(await texture('hair_strands', await strandSheet())).setExtension('KHR_materials_anisotropy', silk),
   hair: cutout('hair', 0.45).setRoughnessFactor(0.62).setBaseColorFactor([0.02, 0.016, 0.017, 1]).setBaseColorTexture(await tex('hair_culturalibre_hair_01.png')),
   eyes: cloth('eyes', 0.35).setBaseColorTexture(await texture('eyes', await irises(`${DATA}textures/${diffuse('eyes', 'brown')}`))).setExtension('KHR_materials_clearcoat', cornea),
-  brows: cloth('brows', 0.8).setAlphaMode('BLEND').setBaseColorTexture(await tex(diffuse('eyebrows', BROW), 1024)).setBaseColorFactor([0.1, 0.07, 0.065, 0.8]),
+  brows: cloth('brows', 0.8).setAlphaMode('BLEND').setBaseColorTexture(await tex(diffuse('eyebrows', BROW), 1024)).setBaseColorFactor([0.1, 0.07, 0.065, 0.4]),
   lashes: cutout('lashes', 0.3).setRoughnessFactor(0.8).setBaseColorTexture(await tex(diffuse('eyelashes', 'eyelashes02'), 1024)).setBaseColorFactor([0.05, 0.03, 0.03, 1]),
   gold: doc.createMaterial('gold').setRoughnessFactor(0.3).setMetallicFactor(0.85),
   jewel: cloth('jewel', 0.35).setDoubleSided(true),

@@ -127,9 +127,9 @@ export const clips: Clip[] = [
 ];
 
 /** Final shaping pass in metres; clothing, lashes and brows follow because they are fitted afterwards. */
-export type Sculpt = (landmark: (bone: string) => Vector3) => (p: Vector3) => void;
+export type Sculpt = (landmark: (bone: string) => Vector3, surface: (x: number, y: number) => number) => (p: Vector3, vertex: number) => void;
 
-export function createHuman(targets: [name: string, weight: number][], extraBones: Record<string, ExtraBone> = {}, sculpt?: Sculpt) {
+export function createHuman(targets: [name: string, weight: number][], extraBones: Record<string, ExtraBone> = {}, sculpts: Sculpt[] = []) {
   const base = readPack('base.pack');
   const pos = Float32Array.from(base.arrays.positions as Float32Array);
 
@@ -176,11 +176,24 @@ export function createHuman(targets: [name: string, weight: number][], extraBone
     for (const i of ids) p.add(new Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
     return toMetres(p.multiplyScalar(1 / ids.length));
   };
-  if (sculpt) {
-    const shape = sculpt(landmark), p = new Vector3();
+  /** Front-most skin depth at a point, straight along Z. */
+  const surface = (x: number, y: number) => {
+    const { faceVerts } = base.arrays, X = x * 10, Y = y * 10 + floor;
+    let best = -Infinity;
+    for (let f = 0; f < faceVerts.length; f += 4) for (const [i, j, k] of [[0, 1, 2], [0, 2, 3]]) {
+      const [a, b, c] = [faceVerts[f + i] * 3, faceVerts[f + j] * 3, faceVerts[f + k] * 3];
+      if (a >= 13380 * 3) continue;
+      const area = (pos[b] - pos[a]) * (pos[c + 1] - pos[a + 1]) - (pos[b + 1] - pos[a + 1]) * (pos[c] - pos[a]);
+      const u = ((X - pos[a]) * (pos[c + 1] - pos[a + 1]) - (Y - pos[a + 1]) * (pos[c] - pos[a])) / area, v = ((pos[b] - pos[a]) * (Y - pos[a + 1]) - (pos[b + 1] - pos[a + 1]) * (X - pos[a])) / area;
+      if (u >= 0 && v >= 0 && u + v <= 1) best = Math.max(best, pos[a + 2] * (1 - u - v) + pos[b + 2] * u + pos[c + 2] * v);
+    }
+    return best * 0.1;
+  };
+  for (const sculpt of sculpts) {
+    const shape = sculpt(landmark, surface), p = new Vector3();
     for (let i = 0; i < pos.length; i += 3) {
       toMetres(p.set(pos[i], pos[i + 1], pos[i + 2]));
-      shape(p);
+      shape(p, i / 3);
       pos[i] = p.x * 10; pos[i + 1] = p.y * 10 + floor; pos[i + 2] = p.z * 10;
     }
   }

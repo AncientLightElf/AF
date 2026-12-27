@@ -2,6 +2,7 @@
 import sharp from 'sharp';
 import { Vector3 } from 'three';
 import { clamp, lerp, smoothstep } from '../../src/shared/noise.ts';
+import type { Fit } from './likeness.ts';
 import type { Influence, Part } from './human.ts';
 
 export type RGB = [number, number, number];
@@ -62,10 +63,12 @@ function nearest(points: Vector3[], reach: number) {
 }
 
 export interface Landmarks { eye: Vector3; mouth: Vector3; nose: Vector3; lashes: Vector3[]; hair: Vector3[] }
+/** Portrait crop and where its corner sits in the marked picture; `clear` outlines skin free of hair. */
+export interface Reference { file: string; corner: [number, number]; clear: [number, number][]; fit: Fit }
 export interface FaceMaps { color: sharp.Sharp; normal: sharp.Sharp; surface: sharp.Sharp; part: Part }
 
 /** Re-packs the head's UVs into their own square and paints colour, pores and roughness there. */
-export async function faceMaps(part: Part, source: string, tint: RGB, marks: Landmarks, size = 2048): Promise<FaceMaps> {
+export async function faceMaps(part: Part, source: string, tint: RGB, marks: Landmarks, reference: Reference, size = 2048): Promise<FaceMaps> {
   let [u0, v0, u1, v1] = [1, 1, 0, 0];
   for (const f of part.uvFaces) for (const t of f) { const u = part.uvs[t * 2], v = 1 - part.uvs[t * 2 + 1]; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
   const span = Math.max(u1 - u0, v1 - v0) * 1.01;
@@ -80,11 +83,45 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
   console.log('face texels per mm', (density / 1000).toFixed(1));
   const height = new Float32Array(size * size), rough = new Float32Array(size * size).fill(0.5), done = new Uint8Array(size * size);
   const { eye, mouth, nose } = marks, lashAt = nearest(marks.lashes, 0.006), hairAt = nearest(marks.hair, 0.014);
+  const portrait = await sharp(reference.file).removeAlpha().raw().toBuffer({ resolveWithObject: true }), seen = new Float32Array(size * size * 4), sum = [0, 0, 0, 0];
   const paint = (i: number, c: RGB, k: number) => { for (let n = 0; n < 3; n++) data[i + n] = clamp(lerp(data[i + n], c[n], k), 0, 255); };
-  const texel = (x: number, y: number, p: Vector3) => {
+  const inside = (x: number, y: number) => {
+    let d = Infinity, inn = false;
+    const c = reference.clear;
+    for (let k = 0, j = c.length - 1; k < c.length; j = k++) {
+      const [ax, ay] = c[j], [bx, by] = c[k], t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2), 0, 1);
+      d = Math.min(d, Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
+      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inn = !inn;
+    }
+    return inn ? smoothstep(0, 13, d) : 0;
+  };
+  /** Looks a skin point up in the portrait, on whichever side of the face shows it best. */
+  const recall = (id: number, p: Vector3, n: Vector3) => {
+    const { width, height: rows, channels } = portrait.info, { toEye } = reference.fit;
+    let total = 0, best = 0;
+    const c = [0, 0, 0];
+    for (const s of [1, -1]) {
+      const facing = n.x * s * toEye.x + n.y * toEye.y + n.z * toEye.z, at = reference.fit.project(new Vector3(p.x * s, p.y, p.z)), open = inside(at.x, at.y);
+      const x = clamp(at.x - reference.corner[0] - 0.5, 0, width - 1.01), y = clamp(at.y - reference.corner[1] - 0.5, 0, rows - 1.01), ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+      if (facing < 0.1 || !open) continue;
+      const read = (k: number) => { const q = (a: number, b: number) => portrait.data[((iy + b) * width + ix + a) * channels + k]; return lerp(lerp(q(0, 0), q(1, 0), fx), lerp(q(0, 1), q(1, 1), fx), fy); };
+      const rgb = [read(0), read(1), read(2)], glare = smoothstep(238, 205, (rgb[0] + rgb[1] + rgb[2]) / 3);
+      const w = open * glare * smoothstep(0.1, 0.45, facing), rank = w * facing ** 8;
+      for (let k = 0; k < 3; k++) c[k] += rgb[k] * rank;
+      total += rank; best = Math.max(best, w);
+    }
+    // Nostrils are modelled, so their painted shadow would only smear.
+    best *= 1 - 0.85 * smoothstep(0.013, 0.007, Math.hypot(p.x * 0.8, p.y - marks.nose.y + 0.006));
+    if (total < 1e-6) return;
+    for (let k = 0; k < 3; k++) { seen[id * 4 + k] = c[k] / total; if (p.y < marks.eye.y - 0.008 || p.y > marks.eye.y + 0.03) sum[k] += (c[k] / total) * best; }
+    if (p.y < marks.eye.y - 0.008 || p.y > marks.eye.y + 0.03) sum[3] += best;
+    seen[id * 4 + 3] = best;
+  };
+  const texel = (x: number, y: number, p: Vector3, n: Vector3) => {
     const id = y * size + x, i = id * 3;
     if (done[id]) return;
     done[id] = 1;
+    recall(id, p, n);
     const ax = Math.abs(p.x), dx = ax - eye.x, dy = p.y - eye.y, front = smoothstep(0.03, 0.07, p.z), d = Math.hypot(dx, dy * 1.25);
     const redness = (data[i] - data[i + 1]) / (data[i] + 1);
 
@@ -103,7 +140,7 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
     paint(i, [172, 66, 72], lid * lerp(0.3, 0.72, smoothstep(-0.008, 0.018, dx)));
     paint(i, [176, 88, 82], 0.4 * smoothstep(0.021, 0.012, d) * smoothstep(-0.006, 0.012, dx) * (1 - smoothstep(-0.01, -0.002, dy)) * front);
     if (d < 0.03 && front > 0.5) {
-      const liner = smoothstep(0.0026, 0.0009, lashAt(p) + (dy < -0.001 ? 0.0011 : 0));
+      const liner = smoothstep(0.0031, 0.0011, lashAt(p) + (dy < -0.001 ? 0.0011 : 0));
       paint(i, [38, 18, 18], liner * 0.88);
     }
 
@@ -128,18 +165,34 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
     height[id] = (-pore * lerp(0.7, 1.15, zone + 0.5 * cheek) + (noise(x * 0.21, y * 0.21) - 0.5) * 0.8) * calm + (crease - 0.5) * 3.2 * lips;
     rough[id] = lerp(lerp(0.54, 0.42, zone), 0.27, lips) + (noise(x * 0.06, y * 0.06) - 0.5) * 0.1 + pore * 0.09 * calm - lid * 0.08;
   };
+  const bend = vertexNormals(part);
   part.faces.forEach((f, q) => {
     const T = part.uvFaces[q].map((t) => [uvs[t * 2] * size, (1 - uvs[t * 2 + 1]) * size]);
     for (let k = 1; k < f.length - 1; k++) {
-      const [a, b, c] = [T[0], T[k], T[k + 1]], P = [f[0], f[k], f[k + 1]].map((v) => part.positions[v]), area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      const [a, b, c] = [T[0], T[k], T[k + 1]], P = [f[0], f[k], f[k + 1]].map((v) => part.positions[v]), N = [f[0], f[k], f[k + 1]].map((v) => bend[v]), area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
       if (!area) continue;
       for (let y = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))); y <= Math.min(size - 1, Math.max(a[1], b[1], c[1])); y++) for (let x = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))); x <= Math.min(size - 1, Math.max(a[0], b[0], c[0])); x++) {
         const w1 = ((x - a[0]) * (c[1] - a[1]) - (y - a[1]) * (c[0] - a[0])) / area, w2 = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / area;
         if (w1 < -0.02 || w2 < -0.02 || w1 + w2 > 1.02) continue;
-        texel(x, y, P[0].clone().multiplyScalar(1 - w1 - w2).addScaledVector(P[1], w1).addScaledVector(P[2], w2));
+        texel(x, y, P[0].clone().multiplyScalar(1 - w1 - w2).addScaledVector(P[1], w1).addScaledVector(P[2], w2), N[0].clone().multiplyScalar(1 - w1 - w2).addScaledVector(N[1], w1).addScaledVector(N[2], w2));
       }
     }
   });
+
+  // Portrait supplies colour and make-up; pores, creases and liner stay from the detailed map.
+  const broad = await sharp(data, { raw: { width: size, height: size, channels: 3 } }).blur(9).raw().toBuffer(), own = [0, 0, 0];
+  let weight = 0;
+  for (let id = 0; id < size * size; id += 7) { const w = seen[id * 4 + 3]; weight += w; for (let k = 0; k < 3; k++) own[k] += data[id * 3 + k] * w; }
+  // Match the average to the rest of the body so the face does not look like a mask.
+  const gain = own.map((t, k) => clamp(((t / weight) * [1, 0.965, 0.985][k]) / (sum[k] / sum[3]), 0.8, 1.45));
+  console.log('portrait gain', gain.map((g) => g.toFixed(2)).join(' '));
+  for (let id = 0; id < size * size; id++) {
+    const w = seen[id * 4 + 3] * 0.94;
+    if (w <= 0) continue;
+    // Deepen make-up a little: darker, redder texels keep more contrast than plain skin.
+    const c = [0, 1, 2].map((k) => seen[id * 4 + k] * gain[k]), depth = 0.1 * smoothstep(175, 90, (c[1] + c[2]) / 2);
+    for (let k = 0; k < 3; k++) { const i = id * 3 + k; data[i] = clamp(lerp(data[i], c[k] * (1 - depth) + (data[i] - broad[i]) * 0.45, w), 0, 255); }
+  }
 
   const normal = Buffer.alloc(size * size * 3), surface = Buffer.alloc(size * size * 3);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -154,16 +207,16 @@ export async function faceMaps(part: Part, source: string, tint: RGB, marks: Lan
 
 /** Repaints both irises of the MakeHuman eye sheet with fibres, limbal ring and a soft pupil. */
 export async function irises(source: string, size = 1024): Promise<sharp.Sharp> {
-  const data = await sharp(source).flatten({ background: '#e4dcd8' }).resize(size, size).raw().toBuffer(), R = 0.136;
+  const data = await sharp(source).flatten({ background: '#e4dcd8' }).resize(size, size).raw().toBuffer(), R = 0.148;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const i = (y * size + x) * 3;
-    for (let c = 0; c < 3; c++) data[i + c] = clamp(data[i + c] * [1.06, 1.05, 1.07][c], 0, 238);
+    for (let c = 0; c < 3; c++) data[i + c] = clamp(data[i + c] * [0.9, 0.86, 0.88][c], 0, 206);
     for (const [cx, cy] of [[0.2875, 0.7067], [0.7055, 0.297]]) {
       const dx = x / size - cx, dy = y / size - cy, r = Math.hypot(dx, dy) / R, a = Math.atan2(dy, dx);
       if (r > 1.12) continue;
       const fibre = noise(a * 26 + 90, r * 3) * 0.6 + noise(a * 61 + 300, r * 6) * 0.4, ruff = smoothstep(0.62, 0.42, r + (fibre - 0.5) * 0.16);
       const amber = lerp(0.42, 1.2, fibre) * lerp(1, 1.3, ruff), rim = smoothstep(0.76, 1, r), pupil = smoothstep(0.42, 0.36, r);
-      const base: RGB = [74 * amber, 52 * amber, 44 * amber];
+      const base: RGB = [72 * amber, 60 * amber, 56 * amber];
       const k = smoothstep(1.1, 0.95, r);
       for (let c = 0; c < 3; c++) data[i + c] = clamp(lerp(data[i + c], lerp(lerp(base[c], [30, 14, 10][c], rim * 0.9), 4, pupil), k), 0, 255);
     }
@@ -175,7 +228,7 @@ export async function irises(source: string, size = 1024): Promise<sharp.Sharp> 
 export async function strandSheet(): Promise<sharp.Sharp> {
   let paths = '';
   for (let cell = 0; cell < 4; cell++) for (let k = 0; k < 17; k++) {
-    const x = cell * 128 + 12 + (k / 16) * 104 + (rand() - 0.5) * 6, sway = (rand() - 0.5) * 16, end = clamp(x + (rand() - 0.5) * 26, cell * 128 + 6, cell * 128 + 122), top = 30 + rand() ** 1.5 * 520, tone = Math.round(170 + rand() * 105), w = 2.6 + rand() * 2.6;
+    const x = cell * 128 + 12 + (k / 16) * 104 + (rand() - 0.5) * 6, sway = (rand() - 0.5) * 16, end = clamp(x + (rand() - 0.5) * 26, cell * 128 + 6, cell * 128 + 122), top = 30 + rand() ** 1.5 * 520, tone = Math.round(205 + rand() * 50), w = 2.6 + rand() * 2.6;
     paths += `<path d="M${x - w} 1024C${x + sway} 700 ${x - sway} 400 ${end} ${top}C${x - sway + w * 1.6} 400 ${x + sway + w * 1.6} 700 ${x + w} 1024Z" fill="rgb(${tone},${tone},${tone})"/>`;
   }
   const { data, info } = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="1024">${paths}</svg>`)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
