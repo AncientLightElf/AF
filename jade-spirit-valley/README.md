@@ -68,6 +68,7 @@ public/assets/       hasil bake yang dimuat game
 - **Input baru:** panggil `press`, `steer`, `turn`, dan `zoom` pada `Input` (`src/core/input.ts`), seperti `TouchControls`.
 - **Jurus pedang:** pose di `tools/bake/moves.ts`, waktu tebasan di `COMBO` pada `src/player/player.ts`.
 - **Ganti karakter:** ubah `CHARACTER` di `src/core/assets.ts`; klip dan tulang yang diperlukan ada di ASSETS.md.
-- **Data job:** `src/jobs/book.ts` mengunduh sheet JOB lewat Sheets API memakai akun Google yang login, dan `src/jobs/panel.ts` menampilkannya. Yang bisa melihat ditentukan oleh setelan berbagi sheet. Jangan tulis ID sheet di kode, karena repo ini publik; link sekali buka: `https://ancientlightelf.github.io/AF/#sheet=<ID>`.
-- **Login Google:** aktifkan Google Sheets API di Google Cloud Console, buat OAuth client jenis *Web application* dengan origin `https://ancientlightelf.github.io`, lalu isi `CLIENT_ID` di `src/jobs/config.ts`.
+- **Data job:** `apps-script/Code.gs` mengirim sheet JOB sebagai satu CSV, `src/jobs/book.ts` mengunduhnya, dan `src/jobs/panel.ts` menampilkannya. Hanya baca.
+- **Pasang Apps Script:** dari Google Sheet buka Extensions → Apps Script, tempel `Code.gs`, lalu Deploy → New deployment → Web app dengan *Execute as: Me* dan *Who has access: Anyone*. Tempel link `/exec` di menu Data job. Setelah mengubah skrip: Manage deployments → Edit → New version, supaya link tetap sama.
+- **Link web app adalah kuncinya:** siapa pun yang memegangnya bisa melihat data, jadi jangan tulis di repo publik ini. Link sekali buka untuk tim: `https://ancientlightelf.github.io/AF/#data=<ID di antara /s/ dan /exec>`.
 - **Aset:** lihat [ASSETS.md](ASSETS.md).

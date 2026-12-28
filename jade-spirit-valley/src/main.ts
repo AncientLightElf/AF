@@ -96,7 +96,7 @@ async function start(): Promise<void> {
   const meter = element('meter'), dialog = element<HTMLDialogElement>('settings');
   bindSettings(dialog, settings, () => { pacer.reset(); refit(); meter.hidden = !settings.meter; });
   meter.hidden = !settings.meter;
-  const jobs = element<HTMLDialogElement>('jobs'), help = element<HTMLDialogElement>('help'), panel = new JobPanel(jobs, new JobBook());
+  const jobs = element<HTMLDialogElement>('jobs'), help = element<HTMLDialogElement>('help'), book = new JobBook(), panel = new JobPanel(jobs, book);
   // The settings stay out of this, so changes show behind them.
   const covered = () => jobs.open || help.open;
   element('open-jobs').addEventListener('click', () => panel.open());
@@ -148,6 +148,7 @@ async function start(): Promise<void> {
   pause(true);
   frame(1 / 60);
   loading.hidden = true;
+  void book.load();
   if (import.meta.env.DEV) Object.assign(window, { valley: { player, rig, world, frame, renderer, input, camera, pause, pacer, settings, table, pipeline } });
 
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('manual')) return;

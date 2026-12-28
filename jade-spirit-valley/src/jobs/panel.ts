@@ -47,9 +47,9 @@ export class JobPanel {
   constructor(private dialog: HTMLDialogElement, private book: JobBook) {
     this.body = dialog.querySelector('.panel-body')!;
     dialog.querySelector('.close')!.addEventListener('click', () => dialog.close());
-    const leave = h('button', { type: 'button', className: 'link' }, 'Keluar');
-    leave.addEventListener('click', () => book.signOut());
-    this.list = h('div', { className: 'list' }, h('div', { className: 'tools' }, this.search, this.filter, this.reload), h('div', { className: 'status' }, this.info, leave), this.scroller);
+    const change = h('button', { type: 'button', className: 'link' }, 'Ganti link');
+    change.addEventListener('click', () => book.unlink());
+    this.list = h('div', { className: 'list' }, h('div', { className: 'tools' }, this.search, this.filter, this.reload), h('div', { className: 'status' }, this.info, change), this.scroller);
     this.search.addEventListener('input', () => this.find());
     this.filter.addEventListener('change', () => this.find());
     this.reload.addEventListener('click', () => void book.load());
@@ -62,14 +62,12 @@ export class JobPanel {
     this.dialog.showModal();
     this.body.replaceChildren();
     this.refresh();
-    if (this.book.login.ready) this.book.login.prepare().catch(() => undefined);
     if (!this.book.updated) void this.book.load();
   }
 
   private refresh(): void {
     const { book } = this;
     if (!book.linked) { this.source = undefined; if (!this.body.querySelector('form')) this.connect(); return; }
-    if (!book.login.token && !book.rows.length) { this.source = undefined; this.gate(); return; }
     // An open row stays open while a download finishes behind it.
     if (!this.body.querySelector('.detail') && !this.list.isConnected) this.body.replaceChildren(this.list);
     if (this.source !== book.rows) this.fill();
@@ -133,19 +131,10 @@ export class JobPanel {
     back.focus();
   }
 
-  private gate(): void {
-    const { book } = this, enter = h('button', { type: 'button', className: 'gold' }, 'Login dengan Google'), change = h('button', { type: 'button', className: 'link' }, 'Ganti sheet');
-    enter.addEventListener('click', () => void book.signIn());
-    change.addEventListener('click', () => book.unlink());
-    this.body.replaceChildren(h('div', { className: 'gate' },
-      h('p', {}, book.login.ready ? 'Data job hanya bisa dilihat oleh email yang punya akses ke Google Sheet-nya.' : 'Login Google belum diaktifkan untuk situs ini. Data job bisa dilihat setelah Client ID dipasang.'),
-      book.error && h('p', { role: 'alert' }, book.error), book.login.ready && enter, change));
-  }
-
   private connect(): void {
-    const input = h('input', { type: 'url', autocomplete: 'off', placeholder: 'https://docs.google.com/spreadsheets/d/…' }), problem = h('p', { role: 'alert' });
-    const form = h('form', { noValidate: true }, h('p', {}, 'Tempel link Google Sheet yang berisi sheet JOB. Setelah itu, login dengan email yang punya akses. Link disimpan di browser ini saja.'), h('label', {}, h('span', {}, 'Link sheet'), input), problem, h('button', { className: 'gold' }, 'Lanjut'));
-    form.addEventListener('submit', (e) => { e.preventDefault(); if (!this.book.link(input.value)) problem.textContent = 'Ini bukan link Google Sheet. Salin dari bilah alamat saat sheet terbuka.'; });
+    const input = h('input', { type: 'url', autocomplete: 'off', placeholder: 'https://script.google.com/macros/s/…/exec' }), problem = h('p', { role: 'alert' });
+    const form = h('form', { noValidate: true }, h('p', {}, 'Tempel link web app Apps Script. Cukup sekali; link disimpan di browser ini saja.'), h('label', {}, h('span', {}, 'Link web app'), input), problem, h('button', { className: 'gold' }, 'Lanjut'));
+    form.addEventListener('submit', (e) => { e.preventDefault(); if (!this.book.link(input.value)) problem.textContent = 'Link-nya harus dari Apps Script dan berakhiran /exec. Salin dari Deploy, Manage deployments.'; });
     this.body.replaceChildren(form);
   }
 }
