@@ -1,12 +1,5 @@
-const KEY = 'jade-spirit-data', TIMEOUT = 60_000;
-
-/** Finds the ID in a link to a Google Sheet or to an Apps Script web app. */
-export function readLink(text: string): string | null {
-  return /docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/([\w-]{25,})/.exec(text)?.[1] ?? /script\.google\.com\/(?:a\/)?macros\/(?:[\w.-]+\/)?s\/([\w-]{20,})\/exec/.exec(text)?.[1] ?? null;
-}
-
-/** Web app IDs start with AKfycb. A sheet is exported from its first tab, JOB. */
-const address = (id: string) => (id.startsWith('AKfycb') ? `https://script.google.com/macros/s/${id}/exec` : `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=0`);
+/** The JOB tab (gid 0) as CSV. The sheet must stay readable by anyone with the link; an Apps Script /exec link works here too. */
+const SOURCE = 'https://docs.google.com/spreadsheets/d/1N_QhM1VOaU7sdil2cC9IKoho-zGmHqeRn4LUgVfq4X4/export?format=csv&gid=0', TIMEOUT = 60_000;
 
 export function parse(csv: string): string[][] {
   const rows: string[][] = [];
@@ -37,63 +30,29 @@ export class JobBook {
   updated: Date | null = null;
   busy = false;
   error = '';
-  private id: string | null = null;
   private listeners: (() => void)[] = [];
 
-  constructor() {
-    const shared = /[#&]data=([\w-]{20,})/.exec(location.hash)?.[1];
-    try {
-      if (shared) localStorage.setItem(KEY, shared);
-      this.id = localStorage.getItem(KEY);
-    } catch { /* storage is blocked */ }
-    if (shared) {
-      this.id = shared;
-      // The address stays clean, so copying it does not pass the data on.
-      history.replaceState(null, '', location.pathname + location.search);
-    }
-  }
-
-  get linked(): boolean { return !!this.id; }
   onChange(listener: () => void): void { this.listeners.push(listener); }
 
-  link(text: string): boolean {
-    const id = readLink(text);
-    if (!id) return false;
-    this.clear();
-    this.id = id;
-    try { localStorage.setItem(KEY, id); } catch { /* lasts for this visit */ }
-    void this.load();
-    return true;
-  }
-
-  unlink(): void {
-    this.clear();
-    this.id = null;
-    try { localStorage.removeItem(KEY); } catch { /* storage is blocked */ }
-    this.changed();
-  }
-
   async load(): Promise<void> {
-    const { id } = this;
-    if (this.busy || !id) return;
+    if (this.busy) return;
     this.busy = true;
     this.error = '';
     this.changed();
     try {
-      const data = shape(parse(await this.download(id)));
-      if (id === this.id) { Object.assign(this, data); this.updated = new Date(); }
+      Object.assign(this, shape(parse(await this.download())));
+      this.updated = new Date();
     } catch (error) {
-      if (id === this.id) this.error = error instanceof Problem ? error.message : 'Data tidak bisa diunduh. Periksa internet dan pastikan aksesnya "Siapa saja yang memiliki link", lalu tekan Perbarui.';
+      this.error = error instanceof Problem ? error.message : 'Data tidak bisa diunduh. Periksa internet dan pastikan akses sheet-nya "Siapa saja yang memiliki link", lalu tekan Perbarui.';
     } finally {
       this.busy = false;
       this.changed();
-      if (id !== this.id) void this.load();
     }
   }
 
-  private async download(id: string): Promise<string> {
-    const response = await fetch(address(id), { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(TIMEOUT) });
-    if (response.status === 404) throw new Problem('Data tidak ditemukan. Periksa link-nya.');
+  private async download(): Promise<string> {
+    const response = await fetch(SOURCE, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(TIMEOUT) });
+    if (response.status === 404) throw new Problem('Sheet tidak ditemukan.');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const text = await response.text(), type = response.headers.get('content-type') ?? '';
     if (type.startsWith('text/plain')) throw new Problem(text);
@@ -101,6 +60,5 @@ export class JobBook {
     return text;
   }
 
-  private clear(): void { this.heads = []; this.rows = []; this.updated = null; this.error = ''; }
   private changed(): void { for (const listener of this.listeners) listener(); }
 }
