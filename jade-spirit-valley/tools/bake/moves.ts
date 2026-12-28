@@ -5,6 +5,8 @@ import type { ArmPose, Clip, Pose } from './human.ts';
 
 type Triple = [number, number, number];
 const TAU = Math.PI * 2;
+/** Drop from standing to sitting on the ground. */
+const SEAT = -1.03;
 
 /** Smooth curve through timed keys (cubic Hermite with finite-difference tangents). */
 function keyed<T extends number[]>(keys: [time: number, value: T][], t: number, loop = false): T {
@@ -143,7 +145,24 @@ const rest: Clip = {
   },
 };
 
+/** Seated at ease: leaning on the right hand, legs stretched out to the left, the left palm raised to the moonlight. */
+export const LOUNGE_HIPS = new Euler(-0.12, 0.75, 0.1);
+const lounge: Clip = {
+  name: 'lounge', duration: 8,
+  pose(t) {
+    const b = Math.sin(t * TAU * 2), s = Math.sin(t * TAU);
+    return {
+      hips: new Vector3(-0.22, SEAT, -0.05), hipsRot: LOUNGE_HIPS, chest: new Euler(0.012 * b, 0.3, 0.3 + 0.008 * s), head: new Euler(0.05, 0.02 + 0.04 * s, 0.1),
+      feet: [{ target: new Vector3(0.86, -0.01, 0.34), pitch: 0, knee: [0.1, 0.75, 1], toe: new Euler(1.0, 1.25, 0) }, { target: new Vector3(0.98, -0.02, 0.16), pitch: 0, knee: [0.1, 0.55, 1], toe: new Euler(1.0, 1.25, 0) }],
+      arms: [
+        { to: [0.4, -0.12 + 0.02 * s, 0.55], pole: [0.4, -1, -0.1], palm: [-0.1, 1, 0.1], point: [0.7, 0.45, 0.5], curl: 0.16 + 0.04 * b },
+        { to: [0.5, -0.78, -0.12], pole: [0.4, 0.1, -1], palm: [0.3, -1, 0], point: [0.9, -0.2, 0.3], curl: 0.05 },
+      ],
+    };
+  },
+};
+
 /** Closed right hand, played over other clips while the sword is out. */
 const hold: Clip = { name: 'hold', duration: 0.1, bones: /^finger.*\.R$/, pose: () => ({ hips: new Vector3(), hipsRot: new Euler(), chest: new Euler(), head: new Euler(), feet: [{ target: new Vector3(), pitch: 0 }, { target: new Vector3(), pitch: 0 }], arms: [{ swing: 0, out: 0, bend: 0 }, { swing: 0, out: 0, bend: 0, curl: 1 }] }) };
 
-export const moves: Clip[] = [...swordplay, dance, laugh, shy, rest, hold];
+export const moves: Clip[] = [...swordplay, dance, laugh, shy, rest, lounge, hold];

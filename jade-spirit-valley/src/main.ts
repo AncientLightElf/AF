@@ -2,7 +2,7 @@ import { type Light, NoToneMapping, PCFShadowMap, PerspectiveCamera, PointLight,
 import { CHARACTER, loadAssets, loadCharacter } from './core/assets.ts';
 import { Input } from './core/input.ts';
 import { Pacer } from './core/pacer.ts';
-import { detectQuality } from './core/quality.ts';
+import { detectQuality, playRatio, portraitRatio } from './core/quality.ts';
 import { bindSettings, loadSettings } from './core/settings.ts';
 import { TouchControls } from './core/touch.ts';
 import { ThirdPersonCamera } from './player/camera.ts';
@@ -13,14 +13,13 @@ import { Pipeline } from './render/pipeline.ts';
 import { time } from './render/surface.ts';
 import { JobBook } from './jobs/book.ts';
 import { JobPanel } from './jobs/panel.ts';
+import { Turntable } from './ui/turntable.ts';
+import { Voice, type Line } from './ui/voice.ts';
 import { World } from './world/world.ts';
 import '@fontsource-variable/plus-jakarta-sans/wght.css';
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = element<HTMLCanvasElement>('view'), loading = element('loading'), status = element('status'), screen = element('hub');
-
-/** What the fox says when touched. */
-const REPLIES = { laugh: ['Hihihi!', 'Haha, geli!', 'Kamu lucu sekali!'], shy: ['Ah, aku jadi malu…', 'Jangan dilihat terus…', 'E-eh, ada apa?'] };
 
 async function start(): Promise<void> {
   const settings = loadSettings(), quality = detectQuality(settings.quality);
@@ -28,8 +27,9 @@ async function start(): Promise<void> {
   renderer.toneMapping = NoToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
-  const fit = (scale = 1) => {
-    renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixelRatio) * settings.scale * scale);
+  let portrait = true;
+  const fit = (effort = 1) => {
+    renderer.setPixelRatio(portrait ? portraitRatio(quality, effort) : playRatio(quality, effort) * settings.scale);
     renderer.setSize(innerWidth, innerHeight, false);
   };
   fit();
@@ -65,10 +65,12 @@ async function start(): Promise<void> {
   scene.add(backdrop);
   const input = new Input(canvas);
   const rig = new ThirdPersonCamera(camera, world.collision);
+  const table = new Turntable(canvas, player, rig);
   const pipeline = new Pipeline(renderer, quality, assets.textures.noise);
 
   const frame = (dt: number) => {
     time.value += dt;
+    table.update(dt);
     player.update(dt, input, rig.yaw);
     rig.update(dt, input, player.position, Math.hypot(player.velocity.x, player.velocity.z));
     const studio = rig.portrait ? 1 : 0, right = [Math.cos(rig.yaw), -Math.sin(rig.yaw)], back = [Math.sin(rig.yaw), Math.cos(rig.yaw)];
@@ -107,34 +109,37 @@ async function start(): Promise<void> {
     backdrop.visible = paused;
     for (const o of valley) o.visible = !paused;
     if (paused) input.release();
+    if (portrait !== paused) { portrait = paused; pacer.reset(); refit(); }
     touch.shown = !paused;
     screen.hidden = !paused;
     document.body.classList.toggle('playing', !paused);
   };
   const bubble = element('bubble'), head = new Vector3(), feet = new Vector3();
+  const voice = new Voice(settings);
   let silence = 0;
+  const caption = ({ text }: Line, x: number, y: number) => {
+    bubble.hidden = true;
+    bubble.textContent = text;
+    bubble.style.left = `${Math.max(8, Math.min(x, innerWidth - 236))}px`;
+    bubble.style.top = `${Math.max(y, 72)}px`;
+    void bubble.offsetWidth;
+    bubble.hidden = false;
+    clearTimeout(silence);
+    silence = window.setTimeout(() => { bubble.hidden = true; }, 2800);
+  };
   canvas.addEventListener('click', (e) => {
     // With a mouse, clicks in the valley swing the sword.
-    if (input.enabled && !touch.active) return;
+    if (input.enabled ? !touch.active : !table.tapped) return;
     head.set(player.position.x, player.position.y + 1.75, player.position.z).project(camera);
     feet.copy(player.position).project(camera);
     const at = (p: Vector3) => [(p.x + 1) * innerWidth / 2, (1 - p.y) * innerHeight / 2], [x, top] = at(head), bottom = at(feet)[1];
     if (head.z > 1 || Math.abs(e.clientX - x) > (bottom - top) * 0.24 || e.clientY < top - 24 || e.clientY > bottom) return;
     const reaction = player.greet();
-    if (!reaction) return;
-    const lines = REPLIES[reaction];
-    bubble.hidden = true;
-    bubble.textContent = lines[Math.floor(Math.random() * lines.length)];
-    bubble.style.left = `${Math.min(x + (bottom - top) * 0.12, innerWidth - 236)}px`;
-    bubble.style.top = `${Math.max(top + 10, 60)}px`;
-    void bubble.offsetWidth;
-    bubble.hidden = false;
-    clearTimeout(silence);
-    silence = window.setTimeout(() => { bubble.hidden = true; }, 2800);
+    if (reaction) caption(voice.say(reaction), x + (bottom - top) * 0.12, top - 34);
   });
-  element('enter').addEventListener('click', () => { pause(false); canvas.focus(); if (!touch.active) input.lock(); });
+  element('enter').addEventListener('click', () => { pause(false); caption(voice.say('leave'), innerWidth / 2 - 110, innerHeight * 0.24); canvas.focus(); if (!touch.active) input.lock(); });
   document.addEventListener('pointerlockchange', () => { if (!input.locked) pause(true); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { voice.hush(); pause(true); } });
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && !covered()) pause(true); });
 
   // Compile everything behind the loading screen.
@@ -143,7 +148,7 @@ async function start(): Promise<void> {
   pause(true);
   frame(1 / 60);
   loading.hidden = true;
-  if (import.meta.env.DEV) Object.assign(window, { valley: { player, rig, world, frame, renderer, input, camera, pause, pacer, settings } });
+  if (import.meta.env.DEV) Object.assign(window, { valley: { player, rig, world, frame, renderer, input, camera, pause, pacer, settings, table, pipeline } });
 
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('manual')) return;
   let shown = 0;

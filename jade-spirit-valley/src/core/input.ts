@@ -1,4 +1,4 @@
-export const ACTIONS = ['jump', 'slash', 'cast', 'dance', 'laugh', 'smile'] as const;
+export const ACTIONS = ['jump', 'slash', 'cast', 'dance', 'laugh', 'smile', 'lounge'] as const;
 export type Action = (typeof ACTIONS)[number];
 
 /** Device-independent intent, so keyboard, touch or gamepad sources can drive the same player code. */
@@ -11,7 +11,7 @@ export interface InputSource {
   consumeLook(): { x: number; y: number; zoom: number };
 }
 
-const KEYS: Record<string, Action> = { Space: 'jump', KeyJ: 'slash', KeyF: 'cast', KeyG: 'dance', KeyH: 'laugh', KeyV: 'smile' };
+const KEYS: Record<string, Action> = { Space: 'jump', KeyJ: 'slash', KeyF: 'cast', KeyG: 'dance', KeyH: 'laugh', KeyV: 'smile', KeyR: 'lounge' };
 
 /** Keyboard and mouse, plus whatever a touch layer feeds in through `press`, `steer`, `turn` and `zoom`. */
 export class Input implements InputSource {

@@ -5,11 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Jade Spirit Valley</title>
     <link rel="icon" href="./play/avatar-COLMnwj4.webp" />
-    <script type="module" crossorigin src="./play/index-B0eKriPZ.js"></script>
-    <link rel="stylesheet" crossorigin href="./play/index-B-ZjdYRN.css">
+    <script type="module" crossorigin src="./play/index-DCT-1q_N.js"></script>
+    <link rel="stylesheet" crossorigin href="./play/index-BdSKCTIr.css">
   </head>
   <body>
-    <canvas id="view" tabindex="0" aria-label="Jade Spirit Valley"></canvas>
+    <canvas id="view" tabindex="0" aria-label="Karakter. Panah kiri dan kanan untuk memutar."></canvas>
     <div id="loading">
       <div class="load">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4c3 3 4 7 0 13-4-6-3-10 0-13zM12 17c-5 0-8-2-9-7 4 0 7 2 9 7zM12 17c5 0 8-2 9-7-4 0-7 2-9 7zM7.5 11C6 9 6 7 6.5 5.5 9 6 10 7 10.4 8M16.5 11c1.5-2 1.5-4 1-5.5-2.5.5-3.5 1.5-3.9 2.5M6 20h12"/></svg>
@@ -34,6 +34,7 @@
         <button data-action="dance">Menari</button>
         <button data-action="laugh">Tertawa</button>
         <button data-action="smile">Senyum</button>
+        <button data-action="lounge">Rebahan</button>
       </div>
       <div id="actions">
         <button data-action="slash" aria-label="Pedang"><svg viewBox="0 0 24 24"><path d="M20 4 9.5 14.5M20 4l-4.4.8L7.8 12.6M20 4l-.8 4.4-7.8 7.8M6.5 11.5l6 6M9 15l-4.5 4.5" /></svg></button>
@@ -56,8 +57,9 @@
           <div class="choices"><label><input type="radio" name="fps" value="auto" /><span>Otomatis</span></label><label><input type="radio" name="fps" value="30" /><span>30</span></label><label><input type="radio" name="fps" value="60" /><span>60</span></label><label><input type="radio" name="fps" value="0" /><span>Tanpa batas</span></label></div>
           <p>Otomatis memakai 60, lalu turun ke 30 yang stabil bila perangkat tidak sanggup.</p>
         </fieldset>
-        <label class="row"><span>Resolusi <output>100%</output></span><input type="range" name="scale" min="50" max="100" step="5" /></label>
+        <label class="row"><span>Resolusi saat menjelajah <output>100%</output></span><input type="range" name="scale" min="50" max="100" step="5" /></label>
         <label class="row"><span>Turunkan resolusi otomatis saat lambat</span><input type="checkbox" name="adaptive" /></label>
+        <label class="row"><span>Suara karakter</span><input type="checkbox" name="voice" /></label>
         <label class="row"><span>Tampilkan FPS</span><input type="checkbox" name="meter" /></label>
         <button id="done" class="gold">Selesai</button>
       </form>
@@ -70,10 +72,12 @@
       <form method="dialog">
         <h2 id="help-title">Bantuan</h2>
         <section><h3>Data job</h3><p>Menampilkan semua kolom sheet JOB dari Google Sheet, tanpa mengubahnya. Login dengan email yang punya akses ke sheet itu. Ketuk satu baris untuk membaca isinya lengkap.</p></section>
+        <section><h3>Layar utama</h3><p>Geser untuk memutar karakter ke segala sisi. Cubit atau scroll untuk mendekat ke wajahnya. Ketuk untuk menyapa.</p></section>
         <section><h3>Menjelajah lembah</h3>
-          <dl class="keys"><div><dt>W A S D</dt><dd>Bergerak</dd></div><div><dt>Mouse</dt><dd>Melihat</dd></div><div><dt>Shift</dt><dd>Sprint</dd></div><div><dt>Spasi</dt><dd>Lompat</dd></div><div><dt>Klik kiri / J</dt><dd>Pedang</dd></div><div><dt>Klik kanan / F</dt><dd>Sihir</dd></div><div><dt>G</dt><dd>Menari</dd></div><div><dt>H</dt><dd>Tertawa malu</dd></div><div><dt>V</dt><dd>Senyum</dd></div><div><dt>Scroll</dt><dd>Jarak kamera</dd></div><div><dt>Esc</dt><dd>Kembali ke beranda</dd></div></dl>
+          <dl class="keys"><div><dt>W A S D</dt><dd>Bergerak</dd></div><div><dt>Mouse</dt><dd>Melihat</dd></div><div><dt>Shift</dt><dd>Sprint</dd></div><div><dt>Spasi</dt><dd>Lompat</dd></div><div><dt>Klik kiri / J</dt><dd>Pedang</dd></div><div><dt>Klik kanan / F</dt><dd>Sihir</dd></div><div><dt>G</dt><dd>Menari</dd></div><div><dt>H</dt><dd>Tertawa malu</dd></div><div><dt>V</dt><dd>Senyum</dd></div><div><dt>R</dt><dd>Rebahan</dd></div><div><dt>Scroll</dt><dd>Jarak kamera</dd></div><div><dt>Esc</dt><dd>Kembali ke beranda</dd></div></dl>
           <dl class="gestures"><div><dt>Jempol kiri</dt><dd>Bergerak, dorong jauh untuk sprint</dd></div><div><dt>Geser layar</dt><dd>Melihat</dd></div><div><dt>Cubit</dt><dd>Jarak kamera</dd></div><div><dt>Tombol kanan</dt><dd>Pedang, sihir, lompat</dd></div><div><dt>Ketuk karakter</dt><dd>Menyapa</dd></div><div><dt>Ikon rumah</dt><dd>Kembali ke beranda</dd></div></dl>
         </section>
+        <p>Suara karakter: VOICEVOX:WhiteCUL</p>
         <button class="gold">Tutup</button>
       </form>
     </dialog>

@@ -1,20 +1,21 @@
 /** Builds the Nine-Tailed Fox Spirit: white and red silk with a black halter, crossed lapels, obi, wide sleeves, shorts, stockings and long side cloths, rigged ears, hair, veils and nine tails. */
 import { readFileSync } from 'node:fs';
-import { Quaternion, Vector3 } from 'three';
+import { Euler, Quaternion, Vector3 } from 'three';
 import sharp from 'sharp';
 import { clamp, lerp, smoothstep } from '../../src/shared/noise.ts';
 import { KHRMaterialsClearcoat, KHRMaterialsSpecular } from '@gltf-transform/extensions';
-import { quantize, resample, simplify, weld } from '@gltf-transform/functions';
+import { quantize, resample, simplifyPrimitive, weld } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { createDocument, loadTexture, writeGLB } from './gltf.ts';
 import { createHuman, DATA, FINGERS, type ExtraBone, type ExtraMotion, type Influence, type Part, type Sculpt } from './human.ts';
 import { fitLikeness, type Fit, type Mark } from './likeness.ts';
 import { groom, hairline } from './groom.ts';
+import { LOUNGE_HIPS } from './moves.ts';
 import { faceMaps, irises, refine, strandSheet, vertexNormals } from './portrait.ts';
 
 type RGB = [number, number, number];
 const EYE = 1;
-/** `LITE=1` bakes the phone version: fewer strand cards, simpler meshes and smaller textures. */
+/** `LITE=1` bakes the phone version: fewer strand cards and simpler meshes; the face keeps its full detail. */
 const LITE = !!process.env.LITE;
 const TAILS = 9, TAIL_BONES = 6, HAIR_BONES = 4, VEIL_BONES = 4, TAU = Math.PI * 2, X = new Vector3(1, 0, 0), Z = new Vector3(0, 0, 1);
 /** Seed the ear fur was approved with. */
@@ -210,13 +211,13 @@ function buildTail(tail: number): Mesh {
     const f = frame(u), n = f.n.clone().multiplyScalar(Math.cos(a * TAU)).addScaledVector(f.b, Math.sin(a * TAU));
     return { p: f.p.addScaledVector(n, tailRadius(u) * 0.8), n, uv: [0.125, 0.98], color: mix(furColor(u), SHADE, 0.3), skin: weights(u) };
   });
-  const tufts = LITE ? 300 : 820;
+  const tufts = LITE ? 440 : 820;
   for (let k = 0; k < tufts; k++) {
     const u = 0.02 + 0.96 * Math.pow((k + rand()) / tufts, 0.85), a = rand() * TAU, f = frame(u), r = tailRadius(u);
     const n = f.n.clone().multiplyScalar(Math.cos(a)).addScaledVector(f.b, Math.sin(a));
     const dir = f.t.clone().multiplyScalar(0.86).addScaledVector(n, between(0.3, 0.62) * (1 - 0.5 * u)).normalize(), length = between(0.8, 1.25) * (0.05 + r * 0.95);
     const tip = furColor(u + length * 0.7), tone = between(0.9, 1.04);
-    tuft(mesh, f.p.addScaledVector(n, r * 0.52), dir, n, length, (0.02 + r * 0.32) * (LITE ? 1.45 : 1), f.t.clone().multiplyScalar(0.12).addScaledVector(n, -0.12),
+    tuft(mesh, f.p.addScaledVector(n, r * 0.52), dir, n, length, (0.02 + r * 0.32) * (LITE ? 1.25 : 1), f.t.clone().multiplyScalar(0.12).addScaledVector(n, -0.12),
       mix(furColor(u), SHADE, 0.42), [tip[0] * tone, tip[1] * tone, tip[2] * tone], (t) => weights(u + length * t * 0.75));
   }
   return mesh;
@@ -638,10 +639,17 @@ function flow(clip: string, t: number): Flow {
     case 'slash3': return { sweep: 0.55 * pulse, droop: 0.1, sway: 0.16, ripple: 0.14, trail: 0.45 * pulse, ear: 0.25 };
     case 'dance': return { sweep: 0.12 + 0.35 * smoothstep(0.38, 0.45, t) * smoothstep(0.68, 0.58, t), droop: 0, sway: 0.13, ripple: 0.1, trail: 0.05 + 0.3 * smoothstep(0.38, 0.45, t) * smoothstep(0.68, 0.58, t), ear: 0.05 };
     case 'laugh': case 'shy': return { sweep: 0, droop: 0, sway: 0.11, ripple: 0.09, trail: 0.02, ear: 0.35 * pulse };
+    case 'lounge': return { sweep: 0.1, droop: -0.35, sway: 0.09, ripple: 0.07, trail: 0, ear: 0.03 };
     case 'cast': return { sweep: -0.28 * pulse, droop: -0.12 * pulse, sway: 0.08, ripple: 0.05 + 0.12 * pulse, trail: 0.25 * pulse, ear: 0.2 * pulse };
     default: return { sweep: 0, droop: 0, sway: 0.075, ripple: 0.07, trail: 0.02, ear: 0.03 };
   }
 }
+const SEATED = new Quaternion().setFromEuler(LOUNGE_HIPS).invert().multiply(new Quaternion().setFromEuler(new Euler(0.15, 0.35, 0.1)));
+/** Seated, the skirt panels follow the legs: the near one lies over the thighs, the far one along the ground. */
+const drapes = Object.fromEntries(([['R', [[0.42, 0.38, 0.82], [0.94, 0.16, 0.26], [0.95, -0.22, 0.2], [0.93, -0.34, 0.12]]], ['L', [[0.92, 0.12, 0.38], [0.96, -0.12, 0.26], [0.95, -0.3, 0.1]]]] as [string, number[][]][]).map(([s, path]) => {
+  let before = new Quaternion().setFromEuler(LOUNGE_HIPS);
+  return [s, sampled(VEIL_BONES, (k) => { const world = new Quaternion().setFromUnitVectors(new Vector3(0, -1, 0), new Vector3(...path[Math.min(k, path.length - 1)]).normalize()), local = before.clone().invert().multiply(world); before = world; return local; })];
+})) as Record<string, Quaternion[]>;
 const motion: ExtraMotion = (clip, t) => {
   const out = new Map<string, Quaternion>(), f = flow(clip, t), w = t * TAU;
   for (let i = 0; i < TAILS; i++) {
@@ -649,7 +657,8 @@ const motion: ExtraMotion = (clip, t) => {
     for (let k = 0; k < TAIL_BONES; k++) {
       const wave = Math.sin(w - k * 0.75 + phase), q = new Quaternion().setFromAxisAngle(Z, f.sway * (0.35 + k * 0.17) * wave - (k ? 0 : Math.sin(a) * f.droop));
       q.multiply(new Quaternion().setFromAxisAngle(axis, f.ripple * (0.3 + k * 0.16) * Math.sin(w - k * 0.6 + phase * 1.7) + (k < 2 ? f.sweep * 0.5 : 0)));
-      out.set(`tail${i + 1}_${k + 1}`, q);
+      // Seated, the tails still rise from an upright base.
+      out.set(`tail${i + 1}_${k + 1}`, clip === 'lounge' && !k ? SEATED.clone().multiply(q) : q);
     }
   }
   for (let k = 0; k < HAIR_BONES; k++) {
@@ -657,6 +666,7 @@ const motion: ExtraMotion = (clip, t) => {
   }
   for (const [s, side] of [['L', 1], ['R', -1]] as const) {
     for (let k = 0; k < VEIL_BONES; k++) {
+      if (clip === 'lounge') { out.set(`veil${k + 1}.${s}`, drapes[s][k].clone()); continue; }
       out.set(`veil${k + 1}.${s}`, new Quaternion().setFromAxisAngle(X, f.trail * 0.65 + 0.05 * Math.sin(w - k + side)).multiply(new Quaternion().setFromAxisAngle(Z, side * 0.04 * Math.sin(w - k * 0.9))));
     }
     const twitch = clip === 'idle' ? 0.22 * Math.exp(-(((t - (side > 0 ? 0.3 : 0.72)) / 0.025) ** 2)) : 0;
@@ -741,7 +751,7 @@ const cap: Part = (() => {
 /** Strand cards along every lock, near black at the root and dark brown at the ends. */
 function buildStrands(): Mesh {
   const mesh = new Mesh();
-  for (const lock of LITE ? style.locks.filter((_, i) => i % 5 < 2).map((lock) => ({ ...lock, width: lock.width * 1.75 })) : style.locks) {
+  for (const lock of LITE ? style.locks.filter((_, i) => i % 5 < 3).map((lock) => ({ ...lock, width: lock.width * 1.4 })) : style.locks) {
     const cell = lock.density / 4, first = mesh.positions.length, last = lock.path.length - 1, flip = rand() < 0.5 ? 1 : 0, from = last > 30 ? 0.07 : 0.03, warm = between(0, 0.1);
     let before: Vector3 | undefined;
     lock.path.forEach((p, k) => {
@@ -798,8 +808,7 @@ const panelCloth = (ground: string, hem: string, motif: [string, string], band =
 };
 
 const doc = createDocument();
-const shrink = (png: Buffer) => sharp(png).resize({ width: 1024, height: 1024, fit: 'inside', withoutEnlargement: true });
-const texture = async (name: string, image: sharp.Sharp) => doc.createTexture(name).setMimeType('image/webp').setImage(new Uint8Array(await (LITE ? shrink(await image.png().toBuffer()) : image).webp({ quality: 88, alphaQuality: 95 }).toBuffer()));
+const texture = async (name: string, image: sharp.Sharp) => doc.createTexture(name).setMimeType('image/webp').setImage(new Uint8Array(await image.webp({ quality: 88, alphaQuality: 95 }).toBuffer()));
 const tex = (name: string, size = 1024) => loadTexture(doc, name, `${DATA}textures/${name}`, size);
 const catalog = JSON.parse(readFileSync(DATA + 'catalog.json', 'utf8'));
 const diffuse = (group: string, id: string) => catalog[group].find((x: { id: string }) => x.id === id).material.diffuse as string;
@@ -858,7 +867,9 @@ if (process.env.FIGURE) {
 assemble('fox', doc, figure, motion);
 if (LITE) {
   await MeshoptSimplifier.ready;
-  await doc.transform(weld(), simplify({ simplifier: MeshoptSimplifier, ratio: 0.3, error: 0.0012 }));
+  await doc.transform(weld());
+  const kept = new Set([materials.face, materials.eyes, materials.lashes]);
+  for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) if (!kept.has(prim.getMaterial()!)) simplifyPrimitive(prim, { simplifier: MeshoptSimplifier, ratio: 0.3, error: 0.0012 });
 }
 await doc.transform(resample({ tolerance: 3e-4 }), quantize({ pattern: /^(NORMAL|TEXCOORD|COLOR|WEIGHTS)/, quantizeTexcoord: 14 }));
 await writeGLB(doc, process.env.FIGURE ? 'fox-figure.glb' : LITE ? 'fox-lite.glb' : 'fox.glb', false);

@@ -36,7 +36,8 @@ const DOWN = new Vector3(0, -1, 0);
 export const FINGERS = [1, 2, 3, 4, 5].flatMap((f) => [1, 2, 3].map((k) => `finger${f}-${k}`));
 /** Either joint angles, or a hand position `to` as [out, up, forward] from the shoulder in arm lengths with optional elbow, palm, finger and blade directions. */
 export interface ArmPose { swing?: number; out?: number; bend?: number; to?: number[]; pole?: number[]; palm?: number[]; point?: number[]; blade?: number[]; /** 0 is the open hand, 1 a fist. */ curl?: number }
-export interface Pose { hips: Vector3; hipsRot: Euler; chest: Euler; head: Euler; /** Turn of the whole body about the vertical. */ turn?: number; feet: { target: Vector3; pitch: number }[]; arms: ArmPose[] }
+export interface FootPose { target: Vector3; pitch: number; /** Direction the knee points to; forward by default. */ knee?: number[]; /** Full turn of the foot, instead of `pitch`. */ toe?: Euler }
+export interface Pose { hips: Vector3; hipsRot: Euler; chest: Euler; head: Euler; /** Turn of the whole body about the vertical. */ turn?: number; feet: FootPose[]; arms: ArmPose[] }
 
 
 /** Foot path for one gait cycle. Phase 0 is heel strike; `duty` is the grounded share. */
@@ -366,13 +367,14 @@ export function createHuman(targets: [name: string, weight: number][], extraBone
       const to = ankle.clone().sub(hip);
       const d = Math.min(to.length(), (l1 + l2) * 0.999);
       to.normalize();
-      const forward = new Vector3(0, 0, 1).addScaledVector(to, -to.z).normalize();
+      const forward = new Vector3(...(pose.feet[i].knee ?? [0, 0, 1]));
+      forward.addScaledVector(to, -forward.dot(to)).normalize();
       const a = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
       const upper = to.clone().multiplyScalar(Math.cos(a)).addScaledVector(forward, Math.sin(a));
       const lower = to.clone().multiplyScalar(d).addScaledVector(upper, -l1).normalize();
       world.set(thigh, new Quaternion().setFromUnitVectors(restThigh.normalize(), upper));
       world.set(shin, new Quaternion().setFromUnitVectors(restShin.normalize(), lower));
-      world.set(foot, q(new Euler(pose.feet[i].pitch, 0, 0)));
+      world.set(foot, q(pose.feet[i].toe ?? new Euler(pose.feet[i].pitch, 0, 0)));
 
       const side = i === 0 ? 1 : -1, arm = pose.arms[i], out = (arm.out ?? 0) + spread, swing = arm.swing ?? 0, bend = arm.bend ?? 0;
       const up = `upperarm01.${s}`, low = `lowerarm01.${s}`, hand = `wrist.${s}`, axes = hands[s];

@@ -1,10 +1,10 @@
 import type { Settings } from './settings.ts';
 
-const STEPS = [1, 0.88, 0.77, 0.68, 0.6, 0.52], WINDOW = 0.8, HITCH = 0.6;
+const STEPS = [1, 0.88, 0.77, 0.68, 0.6], SOFTEST_AT_60 = 2, WINDOW = 0.8, HITCH = 0.6;
 
 /**
  * Keeps motion even on slow devices: frames are released on a fixed beat, and when they arrive late the resolution
- * drops step by step. If even the smallest step cannot hold 60, `auto` settles on a steady 30 instead of wavering.
+ * drops step by step. `auto` gives up 60 for a steady 30 early, because a sharp picture matters more than the last frames.
  */
 export class Pacer {
   /** Current resolution factor. */
@@ -57,8 +57,9 @@ export class Pacer {
       this.calm = 0;
       if (this.raised) this.patience = Math.min(this.patience * 2, 64);
       this.raised = false;
-      if (this.level < STEPS.length - 1) this.setLevel(Math.min(this.level + (mean > goal * 1.6 ? 2 : 1), STEPS.length - 1));
-      else if (this.settings.fps === 'auto' && this.limit === 60) { this.limit = 30; this.due = 0; this.setLevel(2); }
+      const flexible = this.settings.fps === 'auto' && this.limit === 60, most = flexible ? SOFTEST_AT_60 : STEPS.length - 1;
+      if (this.level < most) this.setLevel(Math.min(this.level + (mean > goal * 1.6 ? 2 : 1), most));
+      else if (flexible) { this.limit = 30; this.due = 0; this.setLevel(0); }
     } else if (++this.calm >= this.patience && this.level > 0) {
       this.calm = 0;
       this.raised = true;

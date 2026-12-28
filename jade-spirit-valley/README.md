@@ -29,9 +29,11 @@ Menu ada di satu bar bawah. **Data job** menampilkan sheet JOB; **Jelajahi** mem
 | --- | --- | --- |
 | Klik kiri / J | ikon pedang | Combo tiga jurus; tekan lagi saat ayunan untuk lanjut |
 | Klik kanan / F | ikon sihir | Sihir |
-| G / H / V | Menari / Tertawa / Senyum | Tarian lengan baju, tawa malu, senyum |
+| G / H / V / R | Menari / Tertawa / Senyum / Rebahan | Tarian lengan baju, tawa malu, senyum, duduk bersandar |
 
-**Pengaturan** di layar utama mengatur kualitas, batas FPS, resolusi, dan resolusi adaptif; pilihan disimpan di `localStorage`. Kualitas juga bisa dipaksa dengan `?quality=low`, `?quality=medium`, atau `?quality=high`.
+Di layar utama, geser untuk memutar karakter 360°, cubit atau scroll untuk mendekat ke wajah, dan ketuk untuk menyapa: ia tertawa atau malu dengan suara Jepang (VOICEVOX:WhiteCUL).
+
+**Pengaturan** di layar utama mengatur kualitas, batas FPS, resolusi saat menjelajah, resolusi adaptif, dan suara karakter; pilihan disimpan di `localStorage`. Kualitas juga bisa dipaksa dengan `?quality=low`, `?quality=medium`, atau `?quality=high`.
 
 ## GitHub Pages
 

@@ -9,15 +9,17 @@ export interface Settings {
   /** Lowers the resolution while the device cannot keep up. */
   adaptive: boolean;
   meter: boolean;
+  voice: boolean;
 }
 
-const KEY = 'jade-spirit-valley', DEFAULTS: Settings = { quality: 'auto', fps: 'auto', scale: 1, adaptive: true, meter: false };
+const KEY = 'jade-spirit-valley', DEFAULTS: Settings = { quality: 'auto', fps: 'auto', scale: 1, adaptive: true, meter: false, voice: true };
 const VALID: { [K in keyof Settings]: (value: unknown) => boolean } = {
   quality: (v) => ['auto', 'low', 'medium', 'high'].includes(v as string),
   fps: (v) => ['auto', 30, 60, 0].includes(v as string | number),
   scale: (v) => typeof v === 'number' && v >= 0.5 && v <= 1,
   adaptive: (v) => typeof v === 'boolean',
   meter: (v) => typeof v === 'boolean',
+  voice: (v) => typeof v === 'boolean',
 };
 
 export function loadSettings(): Settings {
@@ -45,12 +47,13 @@ export function bindSettings(dialog: HTMLDialogElement, settings: Settings, onCh
   field('scale').value = String(settings.scale * 100);
   field('adaptive').checked = settings.adaptive;
   field('meter').checked = settings.meter;
+  field('voice').checked = settings.voice;
   show();
   form.addEventListener('input', () => {
     const fps = field('fps').value;
     Object.assign(settings, {
       quality: field('quality').value, fps: fps === 'auto' ? fps : Number(fps), scale: Number(field('scale').value) / 100,
-      adaptive: field('adaptive').checked, meter: field('meter').checked,
+      adaptive: field('adaptive').checked, meter: field('meter').checked, voice: field('voice').checked,
     });
     show();
     saveSettings(settings);

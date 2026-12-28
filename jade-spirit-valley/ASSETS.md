@@ -6,7 +6,7 @@ Semua aset yang dibutuhkan game sudah ada di `public/assets/`. **Tidak ada yang 
 
 | Folder | File | Isi | Asal |
 | --- | --- | --- | --- |
-| `models/` | `fox.glb` | Fox Spirit: 118 tulang termasuk jari, 37 mesh terpisah (9 ekor, rambut, telinga, pakaian), klip `idle` `walk` `run` `jump` `fall` `cast` `slash1` `slash2` `slash3` `dance` `laugh` `shy` `rest` `hold`, ekspresi `smile` `laugh` `blink`. `fox-lite.glb` adalah versi HP | Tubuh dewasa MakeHuman (CC0); halter, celana pendek, stocking, rambut, ekor, telinga, ornamen, dan animasi dari `tools/bake/fox.ts` |
+| `models/` | `fox.glb` | Fox Spirit: 118 tulang termasuk jari, 37 mesh terpisah (9 ekor, rambut, telinga, pakaian), klip `idle` `walk` `run` `jump` `fall` `cast` `slash1` `slash2` `slash3` `dance` `lounge` `laugh` `shy` `rest` `hold`, ekspresi `smile` `laugh` `blink`. `fox-lite.glb` adalah versi HP | Tubuh dewasa MakeHuman (CC0); halter, celana pendek, stocking, rambut, ekor, telinga, ornamen, dan animasi dari `tools/bake/fox.ts` |
 | `models/` | `pines.glb`, `broadleaf.glb` | 4 pinus, 2 pohon daun lebar, 1 semak; 4 LOD | Bentuk prosedural (`trees.ts`), tekstur foto kulit kayu dan daun dari `@dgreenheck/ez-tree` (MIT) |
 | `models/` | `flowers.glb` | 3 bunga | `@dgreenheck/ez-tree` (MIT) |
 | `models/` | `mesa_*`, `pillar_a`, `crag_*`, `float_*`, `boulder_*`, `slab` | Tebing, gunung melayang, batu, anak tangga | Dibuat dari signed distance field (`cliffs.ts`) |
@@ -30,7 +30,7 @@ Situs Poly Haven tidak bisa diakses dari lingkungan tempat project ini dibuat, j
 | Tebing dekat | "cliff", "rock face" | `crag_a.glb`, `crag_b.glb` | `crag_a_lod0`, `crag_a_lod1` (sekitar 34 × 16 × 18 m, dasar di y = 0) |
 | Pinus | "pine", "fir" | `pines.glb` | `pine_a_wood_lod0..3`, `pine_a_leaf_lod0..3`, sama untuk `pine_b` `pine_c` `pine_d` |
 | Paviliun | Sketchfab atau buatan sendiri | `pavilion.glb` | mesh bebas, plus mesh `collider` sederhana |
-| Karakter | Karakter ber-rig, mis. dengan klip Mixamo | `fox.glb`, `fox-lite.glb` | klip `idle` `walk` `run` `jump` `fall` `cast` `slash1` `slash2` `slash3` `dance` `laugh` `shy` `rest` `hold`, tulang `wrist_R`, node `grip_R` (pangkal pedang, bilah ke +Y), tanpa root motion, menghadap +Z |
+| Karakter | Karakter ber-rig, mis. dengan klip Mixamo | `fox.glb`, `fox-lite.glb` | klip `idle` `walk` `run` `jump` `fall` `cast` `slash1` `slash2` `slash3` `dance` `lounge` `laugh` `shy` `rest` `hold`, tulang `wrist_R`, node `grip_R` (pangkal pedang, bilah ke +Y), tanpa root motion, menghadap +Z |
 
 - Batu dan tebing diwarnai material triplanar di `src/render/surface.ts`, jadi hanya bentuk mesh yang dipakai. Atribut `COLOR_0` diisi ambient occlusion, putih bila tidak ada.
 - Mesh pohon juga butuh `COLOR_0`; tulis putih bila tidak ada.
@@ -44,7 +44,8 @@ Situs Poly Haven tidak bisa diakses dari lingkungan tempat project ini dibuat, j
 - Bentuk wajah diatur lewat `MARKS`, riasan di `faceMaps`, kepekatan warna kulit di `grade`. Jalankan `npm run bake:fox` setelah mengubahnya.
 - `tools/bake/moves.ts` berisi jurus pedang, tarian, tawa malu, dan genggaman. Posisi tangan ditulis [keluar, atas, depan] dari bahu dalam satuan panjang lengan.
 - `npm run bake:fox` menulis versi penuh dan `fox-lite.glb` untuk preset `low`.
-- `src/ui/loading.webp` dan `avatar.webp` adalah potret dari game sendiri; ambil ulang setelah mengubah karakter.
+- `src/ui/voice/*.mp3` direkam `tools/voice/record.ts` lewat engine VOICEVOX. Ketentuannya mengizinkan pemakaian komersial dan distribusi ulang selama kredit **VOICEVOX:WhiteCUL** dicantumkan (ada di Bantuan). Ganti berkas dengan nama sama untuk memakai rekaman lain; teks balonnya di `src/ui/voice.ts`.
+- `src/ui/loading.webp`, `loading-tall.webp` (HP), dan `avatar.webp` adalah potret dari game sendiri; ambil ulang setelah mengubah karakter.
 - Huruf antarmuka: Plus Jakarta Sans (SIL OFL 1.1) lewat Fontsource.
 - Pakaian ketat dibuat `garment` dari mesh tubuh, dihaluskan, ditebalkan, lalu dipotong `clip`. `FIGURE=1 npm run bake:fox` menulis `fox-figure.glb`, yaitu tubuh berbalut bodysuit polos untuk memeriksa bentuk. File itu hanya pratinjau dan tidak ikut disimpan.
 - Kostum: `bodice` halter hitam (lebarnya `halterWidth`), `trousers` celana pendek hitam, `stockings` stocking warna kulit (`NUDE`), `trims` wrap putih dan kerah silang, `buildSleeves` lengan lebar, `buildPeplum` ekor wrap, `buildVeils` kain panjang di sisi kaki, `buildOrnaments` obi, pita, lonceng, dan hiasan rambut. Motif kain dari `panelCloth`.

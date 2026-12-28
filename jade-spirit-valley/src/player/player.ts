@@ -11,9 +11,9 @@ import { SPAWN, SPAWN_YAW } from '../shared/layout.ts';
 const RADIUS = 0.3, HEIGHT = 1.75, WALK = 1.75, SPRINT = 6.2, GRAVITY = 20, JUMP = 7, STEP = 1 / 120;
 const MAX_SLOPE_Y = 0.62, STEP_UP = 0.32, WADE_DEPTH = 0.95, BOUNDS = 340;
 type Clip = 'idle' | 'walk' | 'run' | 'jump' | 'fall';
-const ACTS = ['cast', 'slash1', 'slash2', 'slash3', 'dance', 'laugh', 'shy', 'rest'] as const;
+const ACTS = ['cast', 'slash1', 'slash2', 'slash3', 'dance', 'laugh', 'shy', 'rest', 'lounge'] as const;
 type Act = (typeof ACTS)[number];
-const LOOPING = new Set<Act>(['dance', 'rest']);
+const LOOPING = new Set<Act>(['dance', 'rest', 'lounge']);
 /** Ground speed at which each clip's feet stay planted. */
 const CLIP_SPEED = { walk: 1.52, run: 4.9 };
 /** Moment in the cast clip, in seconds, when the bolt leaves the hand. */
@@ -50,6 +50,8 @@ export class Player extends Group {
   private smileTime = 0;
   /** Turns the character to the camera while the menu is open. */
   posing = false;
+  /** Extra turn on the main screen, set by dragging. */
+  spin = 0;
   private hand!: Object3D;
   private aim = new Vector3();
   private weights: Record<Clip, number> = { idle: 1, walk: 0, run: 0, jump: 0, fall: 0 };
@@ -137,7 +139,7 @@ export class Player extends Group {
     for (; this.accumulator >= STEP; this.accumulator -= STEP) this.step(STEP);
     if (this.position.y < -30) this.respawn();
 
-    if (this.posing) this.heading = yaw + 0.05;
+    if (this.posing) this.heading = yaw + 0.05 + this.spin;
     else if (moving || this.act) {
       const delta = MathUtils.euclideanModulo(this.face - this.heading + Math.PI, Math.PI * 2) - Math.PI;
       this.heading += delta * (1 - Math.exp(-dt * 11));
@@ -158,9 +160,9 @@ export class Player extends Group {
   }
 
   private command(input: InputSource, moving: boolean): void {
-    const free = !this.act || this.act === 'dance' || this.act === 'laugh' || this.act === 'shy' || this.act === 'rest', stage = COMBO.findIndex((c) => c.act === this.act);
-    if (this.act === 'dance' && moving) this.perform(null);
-    if (input.consume('jump')) { this.jumpBuffer = 0.14; if (this.act === 'dance') this.perform(null); }
+    const still = this.act === 'dance' || this.act === 'lounge', free = !this.act || still || this.act === 'laugh' || this.act === 'shy' || this.act === 'rest', stage = COMBO.findIndex((c) => c.act === this.act);
+    if (still && moving) this.perform(null);
+    if (input.consume('jump')) { this.jumpBuffer = 0.14; if (still) this.perform(null); }
     if (input.consume('slash')) {
       if (moving) this.face = Math.atan2(this.wish.x, this.wish.z);
       else if (!this.act) this.face = this.heading;
@@ -168,7 +170,7 @@ export class Player extends Group {
       else if (stage >= 0 && this.actTime > 0.12) this.queued = true;
     }
     if (input.consume('cast') && (free || stage >= 0)) this.perform('cast');
-    if (input.consume('dance') && this.grounded) { if (this.act === 'dance') this.perform(null); else if (free) { this.face = this.heading; this.perform('dance'); } }
+    for (const act of ['dance', 'lounge'] as const) if (input.consume(act) && this.grounded) { if (this.act === act) this.perform(null); else if (free) { this.face = this.heading; this.perform(act); } }
     if (input.consume('laugh') && free && this.act !== 'laugh') { this.face = this.heading; this.perform('laugh'); }
     if (input.consume('smile')) this.smileTime = this.smileTime > 0 ? 0 : 6;
   }
@@ -196,7 +198,7 @@ export class Player extends Group {
     const cut = COMBO[stage]?.cut;
     this.sword.draw(this.swordTime > 0);
     this.sword.update(dt, !!cut && now > cut[0] && now < cut[1]);
-    this.expression.mood = act === 'laugh' || act === 'shy' ? act : act === 'dance' || this.smileTime > 0 ? 'smile' : 'calm';
+    this.expression.mood = act === 'laugh' || act === 'shy' ? act : act === 'dance' || act === 'lounge' || this.smileTime > 0 ? 'smile' : 'calm';
     this.expression.warmth = this.posing ? 0.75 : 0.2;
     this.spell.update(dt);
     if (stage >= 0 && this.queued && now >= COMBO[stage].next) this.perform(COMBO[(stage + 1) % COMBO.length].act);

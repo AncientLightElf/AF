@@ -14,6 +14,11 @@ export class ThirdPersonCamera {
   private started = false;
   /** Close-up framing for the menu. */
   portrait = false;
+  /** Main screen: height of the view around her, and distance from the face (0) to the whole figure (1). */
+  tilt = 0;
+  reach = 0.36;
+  /** Steps back, in metres, to leave room for the tails when she faces away. */
+  room = 0;
 
   constructor(private camera: PerspectiveCamera, private world: CollisionWorld, private sensitivity = 0.0022) {}
 
@@ -24,11 +29,11 @@ export class ThirdPersonCamera {
     this.distance = MathUtils.clamp(this.distance + look.zoom * 0.5, 2, 9);
 
     if (this.portrait) {
-      // Wide screens show her from the thighs up, upright ones in full above the menu bar.
-      const wide = this.camera.aspect > 1, distance = wide ? 2.75 : 4.1;
-      this.forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-      this.camera.position.set(target.x, target.y + (wide ? 1.2 : 0.86), target.z).addScaledVector(this.forward, -distance);
-      this.camera.rotation.set(0, this.yaw, 0, 'YXZ');
+      // From a close look at the face to the whole figure with its tails.
+      const distance = MathUtils.lerp(1, 4.6, this.reach) + this.room, height = MathUtils.lerp(1.56, 0.95, MathUtils.smoothstep(this.reach, 0, 0.95)), cos = Math.cos(this.tilt);
+      this.forward.set(-Math.sin(this.yaw) * cos, Math.sin(this.tilt), -Math.cos(this.yaw) * cos);
+      this.camera.position.set(target.x, target.y + height, target.z).addScaledVector(this.forward, -distance);
+      this.camera.rotation.set(this.tilt, this.yaw, 0, 'YXZ');
       this.camera.fov = 30;
       this.camera.updateProjectionMatrix();
       this.camera.updateMatrixWorld();
