@@ -132,9 +132,9 @@ export class JobPanel {
   }
 
   private connect(): void {
-    const input = h('input', { type: 'url', autocomplete: 'off', placeholder: 'https://script.google.com/macros/s/…/exec' }), problem = h('p', { role: 'alert' });
-    const form = h('form', { noValidate: true }, h('p', {}, 'Tempel link web app Apps Script. Cukup sekali; link disimpan di browser ini saja.'), h('label', {}, h('span', {}, 'Link web app'), input), problem, h('button', { className: 'gold' }, 'Lanjut'));
-    form.addEventListener('submit', (e) => { e.preventDefault(); if (!this.book.link(input.value)) problem.textContent = 'Link-nya harus dari Apps Script dan berakhiran /exec. Salin dari Deploy, Manage deployments.'; });
+    const input = h('input', { type: 'url', autocomplete: 'off', placeholder: 'https://docs.google.com/spreadsheets/d/…' }), problem = h('p', { role: 'alert' });
+    const form = h('form', { noValidate: true }, h('p', {}, 'Tempel link Google Sheet yang berisi data job. Cukup sekali; link disimpan di browser ini saja.'), h('label', {}, h('span', {}, 'Link sheet'), input), problem, h('button', { className: 'gold' }, 'Lanjut'));
+    form.addEventListener('submit', (e) => { e.preventDefault(); if (!this.book.link(input.value)) problem.textContent = 'Ini bukan link Google Sheet atau link web app yang berakhiran /exec.'; });
     this.body.replaceChildren(form);
   }
 }

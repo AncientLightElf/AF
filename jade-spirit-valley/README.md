@@ -68,7 +68,7 @@ public/assets/       hasil bake yang dimuat game
 - **Input baru:** panggil `press`, `steer`, `turn`, dan `zoom` pada `Input` (`src/core/input.ts`), seperti `TouchControls`.
 - **Jurus pedang:** pose di `tools/bake/moves.ts`, waktu tebasan di `COMBO` pada `src/player/player.ts`.
 - **Ganti karakter:** ubah `CHARACTER` di `src/core/assets.ts`; klip dan tulang yang diperlukan ada di ASSETS.md.
-- **Data job:** `apps-script/Code.gs` mengirim sheet JOB sebagai satu CSV, `src/jobs/book.ts` mengunduhnya, dan `src/jobs/panel.ts` menampilkannya. Hanya baca.
-- **Pasang Apps Script:** dari Google Sheet buka Extensions → Apps Script, tempel `Code.gs`, lalu Deploy → New deployment → Web app dengan *Execute as: Me* dan *Who has access: Anyone*. Tempel link `/exec` di menu Data job. Setelah mengubah skrip: Manage deployments → Edit → New version, supaya link tetap sama.
-- **Link web app adalah kuncinya:** siapa pun yang memegangnya bisa melihat data, jadi jangan tulis di repo publik ini. Link sekali buka untuk tim: `https://ancientlightelf.github.io/AF/#data=<ID di antara /s/ dan /exec>`.
+- **Data job:** `src/jobs/book.ts` mengunduh tab JOB sebagai satu CSV dan `src/jobs/panel.ts` menampilkannya. Hanya baca. Sumbernya link Google Sheet (akses *Siapa saja yang memiliki link*, JOB sebagai `gid=0`) atau link `/exec` Apps Script.
+- **Link tim sekali buka:** `https://ancientlightelf.github.io/AF/#data=<ID>`. ID itu kuncinya: siapa pun yang memegangnya bisa melihat data, jadi jangan tulis di repo publik ini.
+- **Apps Script (opsional):** dipakai kalau sheet diubah ke *Dibatasi*. Tempel `apps-script/Code.gs` di Extensions → Apps Script, lalu Deploy → Web app dengan *Execute as: Me* dan *Who has access: Anyone*. Setelah mengubah skrip: Manage deployments → Edit → New version, supaya link tetap sama.
 - **Aset:** lihat [ASSETS.md](ASSETS.md).
