@@ -115,3 +115,18 @@ export const HIGH_FALLS: { cliff: number; angle: number; width: number }[] = [
   { cliff: 1, angle: -0.95, width: 7 },
   { cliff: 2, angle: 1.25, width: 6 },
 ];
+
+export type Biome = 'bamboo' | 'quarry' | 'grotto' | 'volcano' | 'frost' | 'ruins';
+/** Regions with their own ground, plants and minerals: centre and radius. */
+export interface Zone { biome: Biome; name: string; x: number; z: number; r: number }
+export const ZONES: readonly Zone[] = [
+  { biome: 'bamboo', name: 'Rumpun Bambu', x: 6, z: 108, r: 32 },
+  { biome: 'quarry', name: 'Bukit Tambang', x: -92, z: 112, r: 36 },
+  { biome: 'grotto', name: 'Taman Kristal', x: -66, z: 200, r: 27 },
+  { biome: 'ruins', name: 'Reruntuhan Kuno', x: 62, z: -190, r: 28 },
+  { biome: 'volcano', name: 'Tanah Obsidian', x: -92, z: -128, r: 44 },
+  { biome: 'frost', name: 'Padang Es Utara', x: -56, z: -284, r: 60 },
+];
+/** 1 in the heart of a zone, 0 outside. */
+export const within = (zone: Zone, x: number, z: number) => Math.min(1, Math.max(0, (zone.r - Math.hypot(x - zone.x, z - zone.z)) / 9));
+export const zoneAt = (x: number, z: number): Zone | undefined => ZONES.find((zone) => within(zone, x, z) > 0.2);

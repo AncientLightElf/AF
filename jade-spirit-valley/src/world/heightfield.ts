@@ -4,10 +4,15 @@ import { HEIGHT_RES as N, WORLD_SIZE } from '../shared/layout.ts';
 export const CELL = WORLD_SIZE / (N - 1);
 
 export class Heightfield {
-  constructor(readonly heights: Float32Array, private mask: Uint8Array) {}
+  heights: Float32Array = new Float32Array(0);
+  private mask: Uint8Array = new Uint8Array(0);
+
+  /** Flat until the terrain has arrived. */
+  fill(heights: Float32Array, mask: Uint8Array): void { this.heights = heights; this.mask = mask; }
 
   /** Height on the same triangles the terrain mesh renders. */
   height(x: number, z: number): number {
+    if (!this.heights.length) return 0;
     const fx = Math.min(N - 1.001, Math.max(0, (x + WORLD_SIZE / 2) / CELL)), fz = Math.min(N - 1.001, Math.max(0, (z + WORLD_SIZE / 2) / CELL));
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * N + i, h = this.heights;
     const b = h[k + 1], c = h[k + N];

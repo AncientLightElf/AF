@@ -20,7 +20,8 @@
     "bake:textures": "node tools/bake/textures.ts",
     "bake:sources": "bash tools/bake/fetch-sources.sh",
     "bake:fox": "node tools/bake/fox.ts && LITE=1 node tools/bake/fox.ts",
-    "bake:backdrop": "node tools/bake/backdrop.ts"
+    "bake:backdrop": "node tools/bake/backdrop.ts",
+    "bake:cast": "node tools/bake/cast.ts"
   },
   "dependencies": {
     "three": "^0.188.0",

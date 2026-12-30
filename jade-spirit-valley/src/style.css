@@ -11,23 +11,36 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
 
-/* Loading */
-#loading { position: fixed; inset: 0; z-index: 2; display: grid; place-items: end center; color: var(--moon); background: var(--night) url('./ui/loading.webp') 32% 40% / cover; }
-#loading::before { content: ''; position: absolute; inset: 72% 0 0; background: linear-gradient(transparent, rgb(16 18 58 / 0.92)); }
-@media (max-aspect-ratio: 4/5) { #loading { background-image: url('./ui/loading-tall.webp'); background-position: 50% 30%; } }
-.load { position: relative; width: min(620px, 84vw); margin-bottom: max(5vh, calc(18px + env(safe-area-inset-bottom))); padding-left: 58px; box-sizing: border-box; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px 12px; text-shadow: 0 1px 6px #000; }
-.load svg { position: absolute; left: 0; bottom: -10px; width: 46px; fill: rgb(255 158 196 / 0.25); stroke: var(--blossom); stroke-width: 1.2; stroke-linejoin: round; filter: drop-shadow(0 0 8px var(--blossom)); }
-#status { margin: 0; font-size: 18px; font-weight: 600; }
-#percent { font-size: 15px; }
-#progress { grid-column: 1 / -1; height: 8px; border: 1px solid var(--gold); border-radius: 5px; background: rgb(16 18 58 / 0.7); padding: 1px; }
-#progress i { display: block; height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, var(--blossom), #fff1d6); transition: width 0.2s; }
+/* The painting and a picture of the hero stand in until the 3D view is ready, framed exactly like it */
+body { background: var(--night) 50% 50% / cover; }
+#view { opacity: 0; }
+.ready #view { opacity: 1; }
+#poster { position: fixed; top: 0; left: 50%; height: 100%; aspect-ratio: 1.2; max-width: none; translate: -50% 0; pointer-events: none; transition: opacity 0.35s; }
+#poster.gone { opacity: 0; }
+#veil { position: fixed; inset: 0; z-index: 3; background: var(--night); opacity: 0; pointer-events: none; transition: opacity 0.35s; }
+#veil.shut { opacity: 1; }
 
 /* Main screen: one slim bar, the rest is the view */
 #hub nav { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); translate: -50% 0; display: flex; gap: 2px; padding: 4px; max-width: calc(100vw - 20px); box-sizing: border-box; border-radius: 16px; background: rgb(21 23 44 / 0.78); backdrop-filter: blur(10px); }
 #hub nav button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 12px; font-size: 14px; font-weight: 600; white-space: nowrap; }
 #hub nav button:hover { background: rgb(255 255 255 / 0.1); }
 #hub nav svg { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#hub nav #enter { position: relative; overflow: hidden; }
 #hub nav #enter svg { stroke-width: 3; }
+/* The valley loads quietly inside its own button */
+#hub nav #enter i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--accent); transform-origin: 0 0; scale: var(--done, 0) 1; transition: scale 0.3s, opacity 0.6s; }
+#hub nav #enter.done i { opacity: 0; }
+
+/* Heroes */
+#heroes { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); translate: -50% 0; display: flex; gap: 6px; padding: 5px; max-width: calc(100vw - 20px); box-sizing: border-box; overflow-x: auto; scrollbar-width: none; overscroll-behavior: contain; scroll-snap-type: x proximity; }
+#heroes::-webkit-scrollbar { display: none; }
+#heroes button { position: relative; flex: none; width: 50px; height: 58px; border-radius: 12px; overflow: hidden; scroll-snap-align: center; background: rgb(21 23 44 / 0.6); opacity: 0.78; transition: opacity 0.2s, translate 0.2s; }
+#heroes button:hover { opacity: 1; }
+#heroes button[aria-checked='true'] { opacity: 1; translate: 0 -4px; box-shadow: 0 0 0 2.5px var(--spirit), 0 0 16px var(--spirit); }
+#heroes img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#hero-name { position: fixed; left: 50%; bottom: calc(150px + env(safe-area-inset-bottom)); translate: -50% 0; margin: 0; width: max-content; max-width: 92vw; text-align: center; font-size: 24px; font-weight: 700; line-height: 1.2; color: var(--moon); text-shadow: 0 1px 3px rgb(16 18 58 / 0.9), 0 2px 18px rgb(16 18 58 / 0.9); pointer-events: none; }
+#hero-name small { display: block; font-size: 14px; font-weight: 500; }
+@media (max-height: 480px) { #heroes { bottom: 68px; } #heroes button { width: 40px; height: 44px; } #hero-name { left: 24px; bottom: 16px; translate: 0 0; text-align: left; font-size: 18px; } }
 
 #bubble { position: fixed; margin: 0; padding: 8px 16px; max-width: 220px; translate: 0 -100%; font-weight: 600; color: #20233f; background: #fff; border-radius: 16px 16px 16px 4px; pointer-events: none; animation: speak 2.8s both; }
 @keyframes speak { 0% { opacity: 0; scale: 0.8; } 8%, 88% { opacity: 1; scale: 1; } 100% { opacity: 0; } }
@@ -133,4 +146,24 @@ tbody tr:hover > * { background: var(--line); }
   .list .note { margin: 6px 0; }
 }
 /* Before the data shows, the panel is only as large as its message */
-@media (prefers-reduced-motion: reduce) { #progress i { transition: none; } #bubble { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #poster, #veil, #heroes button { transition: none; } #bubble { animation: none; } }
+
+/* Weapon in hand */
+#arm { position: fixed; left: calc(16px + env(safe-area-inset-left)); bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 2; }
+body:not(.ready) #arm { visibility: hidden; }
+#arm button { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 2px 14px 2px 6px; font-weight: 600; color: var(--moon); background: rgb(16 18 58 / 0.62); border-radius: 12px; }
+#arm > button:hover, #arm [role='radio']:hover { background: rgb(44 48 108 / 0.85); }
+#arm img { width: 44px; height: 44px; flex: none; }
+#arm [role='radiogroup'] { position: absolute; left: 0; bottom: calc(100% + 8px); display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: max-content; max-height: min(420px, calc(100dvh - 230px)); padding: 8px; overflow: auto; border-radius: 14px; background: var(--panel); }
+#arm [role='radiogroup'][hidden] { display: none; }
+#arm [role='radio'] { position: relative; background: none; }
+#arm [role='radio'][aria-checked='true'] { color: #17142e; background: var(--accent); }
+.playing #arm { bottom: calc(20px + env(safe-area-inset-bottom)); }
+.playing.touch #arm { left: 50%; translate: -50% 0; bottom: calc(14px + env(safe-area-inset-bottom)); }
+.playing.touch #arm > button { padding: 2px; }
+.playing.touch #arm > button span { display: none; }
+.playing.touch #arm [role='radiogroup'] { left: 50%; translate: -50% 0; max-height: calc(100dvh - 96px); }
+@media (orientation: landscape) and (max-height: 480px) { #arm [role='radiogroup'] { grid-template-columns: repeat(3, auto); max-height: calc(100dvh - 96px); } #arm:not(.playing *) { bottom: 128px; } }
+@media (max-width: 640px) { #arm:not(.playing *) > button span { display: none; } #arm:not(.playing *) > button { padding: 2px; } }
+details summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+details a { color: var(--accent); }

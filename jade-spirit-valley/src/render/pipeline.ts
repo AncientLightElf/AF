@@ -1,6 +1,6 @@
 import {
   DepthTexture, HalfFloatType, Matrix4, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget,
-  type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer,
+  type Object3D, type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer,
 } from 'three';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -147,6 +147,16 @@ export class Pipeline {
     this.mist = new FullScreenQuad(this.mistMaterial);
     this.blend = new FullScreenQuad(blendMaterial);
     this.grade = new FullScreenQuad(this.gradeMaterial);
+  }
+
+  /** Compiles what `target` needs without stalling, lit as in `scene`. */
+  async prepare(target: Object3D, camera: PerspectiveCamera, scene?: Scene): Promise<void> {
+    const before = this.renderer.getRenderTarget();
+    // Programs differ by render target, so the one used for drawing has to be set.
+    this.renderer.setRenderTarget(this.scene);
+    const compiled = this.renderer.compileAsync(target, camera, scene);
+    this.renderer.setRenderTarget(before);
+    await compiled;
   }
 
   resize(): void {

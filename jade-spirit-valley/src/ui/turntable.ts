@@ -47,6 +47,12 @@ export class Turntable {
     });
   }
 
+  /** Faces the hero forward at this distance. */
+  reset(reach: number): void {
+    this.player.spin = this.rig.tilt = this.speed = 0;
+    this.rig.reach = reach;
+  }
+
   /** False after a drag, so letting go does not count as a tap. */
   get tapped(): boolean { return this.travel <= DRAG; }
 

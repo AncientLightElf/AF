@@ -27,11 +27,15 @@ Menu ada di satu bar bawah. **Data job** menampilkan sheet JOB; **Jelajahi** mem
 
 | Tombol | HP | Aksi |
 | --- | --- | --- |
-| Klik kiri / J | ikon pedang | Combo tiga jurus; tekan lagi saat ayunan untuk lanjut |
-| Klik kanan / F | ikon sihir | Sihir |
-| G / H / V / R | Menari / Tertawa / Senyum / Rebahan | Tarian lengan baju, tawa malu, senyum, duduk bersandar |
+| Klik kiri / J | ikon pedang | Serang; tekan lagi saat ayunan untuk combo. Jurus mengikuti jenis senjata |
+| Klik kanan / Q | ikon jurus | Jurus roh |
+| 1–9 / T | ikon senjata | Pilih senjata / senjata berikutnya |
+| X | Meditasi | Meditasi |
+| G, L | Gaya | Gaya khas karakter |
 
-Di layar utama, geser untuk memutar karakter 360°, cubit atau scroll untuk mendekat ke wajah, dan ketuk untuk menyapa: ia tertawa atau malu dengan suara Jepang (VOICEVOX:WhiteCUL).
+Ada 13 karakter dan 11 senjata yang bisa dipakai siapa saja (atau tangan kosong). Pilihan tersimpan per karakter.
+
+Di layar utama, geser untuk memutar karakter 360°, cubit atau scroll untuk mendekat ke wajah, dan ketuk untuk menyapa: ia tertawa atau malu dengan suara Jepang (VOICEVOX, kredit lengkap di `ASSETS.md`).
 
 **Pengaturan** di layar utama mengatur kualitas, batas FPS, resolusi saat menjelajah, resolusi adaptif, dan suara karakter; pilihan disimpan di `localStorage`. Kualitas juga bisa dipaksa dengan `?quality=low`, `?quality=medium`, atau `?quality=high`.
 

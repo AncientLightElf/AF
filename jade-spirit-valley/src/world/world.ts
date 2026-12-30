@@ -3,62 +3,75 @@ import {
   type Camera, type Material, type Object3D, type Scene, type WebGLRenderer,
 } from 'three';
 import { acceleratedRaycast, MeshBVH } from 'three-mesh-bvh';
-import { bakeGeometry, type Assets, type ModelName } from '../core/assets.ts';
+import { bakeGeometry, type Assets, type ModelName, type StageTextures } from '../core/assets.ts';
 import type { Quality } from '../core/quality.ts';
-import { CollisionWorld } from '../physics/collision.ts';
+import { CollisionWorld, type Trunk } from '../physics/collision.ts';
 import { SUN, SUN_COLOR } from '../render/atmosphere.ts';
 import { foliageMaterial, rockMaterial, terrainMaterial } from '../render/surface.ts';
-import { BRIDGE, CASCADES, CLIFFS, HIGH_FALLS, PAVILION, PAVILION_TRAIL, SPAWN, type Vec3 } from '../shared/layout.ts';
+import { BRIDGE, CASCADES, CLIFFS, HIGH_FALLS, PAVILION, PAVILION_TRAIL, SPAWN, zoneAt, type Vec3 } from '../shared/layout.ts';
 import { fbm2, mulberry32, smoothstep } from '../shared/noise.ts';
 import { Grass } from './grass.ts';
 import { Heightfield } from './heightfield.ts';
 import { Sky } from './sky.ts';
 import { Terrain } from './terrain.ts';
-import { staticInstances, Vegetation, type Placement, type PlantLod } from './vegetation.ts';
+import { staticInstances, Vegetation, type Placement, type PlantLod, type Species } from './vegetation.ts';
 import { createSpray, createStreams, createWater, type StreamPath } from './water.ts';
 
 const UP = new Vector3(0, 1, 0);
 const compose = (p: Vector3, yaw: number, s: Vector3) => new Matrix4().compose(p, new Quaternion().setFromAxisAngle(UP, yaw), s);
 
+export interface Rock { x: number; z: number; size: number; species: Species; index: number; trunk: Trunk }
+export interface Tree { species: Species; index: number; trunk: Trunk; conifer: boolean }
+
 export class World {
-  readonly ground: Heightfield;
-  readonly collision: CollisionWorld;
-  private terrain: Terrain;
-  private plants: Vegetation;
-  private grass: Grass[];
+  readonly ground = new Heightfield();
+  readonly collision = new CollisionWorld(this.ground);
+  /** Everything that hides while the main screen is open. */
+  readonly valley = new Group();
+  /** What the axe and the pickaxe can work on. */
+  readonly trees: Tree[] = [];
+  readonly rocks: Rock[] = [];
+  plants!: Vegetation;
+  private assets!: Assets;
+  private terrain?: Terrain;
+  private grass: Grass[] = [];
   private sun = new DirectionalLight(SUN_COLOR, 4.6);
   private rnd = mulberry32(2024);
   private cliffs: { mesh: Mesh; position: Vector3 }[] = [];
   private spray: { at: Vector3; size: number }[] = [];
 
-  constructor(private assets: Assets, private quality: Quality, private scene: Scene, renderer: WebGLRenderer) {
-    this.ground = new Heightfield(assets.heights, assets.mask);
-    this.collision = new CollisionWorld(this.ground);
-
-    const sky = new Sky(assets.textures.noise);
+  /** Light and sky only, enough for the main screen; `build` adds the valley. */
+  constructor(private quality: Quality, readonly scene: Scene, private renderer: WebGLRenderer, stage: StageTextures) {
+    const sky = new Sky(stage.noise);
     scene.environment = sky.environment(renderer);
     scene.environmentIntensity = 0.85;
-    this.terrain = new Terrain(assets.heights, terrainMaterial(assets));
-    const water = createWater(assets, quality, renderer.getDrawingBufferSize(new Vector2()));
-    scene.add(sky, this.terrain, water);
+    this.valley.add(sky);
+    scene.add(this.valley);
     this.setupSun();
+  }
 
-    this.plants = new Vegetation(quality.shadowRadius);
-    scene.add(this.plants);
-    this.placeCliffs();
-    this.placeStreams();
-    this.placeBuilding('pavilion', PAVILION.position, PAVILION.yaw);
-    this.placeBuilding('bridge', BRIDGE.position, BRIDGE.yaw);
-    this.placeSteps();
-    this.placeBoulders();
-    this.placePlants();
-    this.collision.build();
+  /** Builds in short steps, so the main screen keeps moving meanwhile. */
+  async build(assets: Assets, breathe: () => Promise<void>): Promise<void> {
+    this.assets = assets;
+    this.ground.fill(assets.heights, assets.mask);
+    this.terrain = new Terrain(assets.heights, terrainMaterial(assets));
+    await breathe();
+    this.valley.add(this.terrain, createWater(assets, this.quality, this.renderer.getDrawingBufferSize(new Vector2())));
+    this.plants = new Vegetation(this.quality.shadowRadius);
+    this.valley.add(this.plants);
+    for (const step of [
+      () => this.placeCliffs(), () => this.placeStreams(), () => this.placeBuilding('pavilion', PAVILION.position, PAVILION.yaw), () => this.placeBuilding('bridge', BRIDGE.position, BRIDGE.yaw),
+      () => this.placeSteps(), () => this.placeBoulders(), () => this.placePlants(), () => this.collision.build(), () => this.placeGrass(),
+    ]) { step(); await breathe(); }
+  }
 
+  private placeGrass(): void {
+    const { assets, quality } = this;
     this.grass = [
       new Grass(assets, { count: quality.grassNear, tile: 34, blades: 10, height: 0.29, width: 0.017, spread: 0.21, inner: 0 }, 1),
       new Grass(assets, { count: quality.grassFar, tile: 120, blades: 8, height: 0.38, width: 0.05, spread: 0.55, inner: 11 }, 2),
     ];
-    scene.add(...this.grass);
+    this.valley.add(...this.grass);
   }
 
   private setupSun(): void {
@@ -92,7 +105,7 @@ export class World {
       mesh.applyMatrix4(matrix);
       mesh.receiveShadow = true;
       mesh.castShadow = !!c.near;
-      this.scene.add(mesh);
+      this.valley.add(mesh);
       this.cliffs.push({ mesh, position });
       const low = geometry(c.asset, 1);
       if (!floating && distance < 420) this.collision.addMesh(low, matrix);
@@ -178,7 +191,7 @@ export class World {
       this.spray.push({ at: points[points.length - 1].clone(), size: width * 2.6 });
       this.spray.push({ at: points[Math.floor(points.length * 0.8)].clone(), size: width * 1.8 });
     }
-    this.scene.add(createStreams(this.assets, paths), createSpray(this.assets, this.spray));
+    this.valley.add(createStreams(this.assets, paths), createSpray(this.assets, this.spray));
   }
 
   private placeBuilding(name: 'pavilion' | 'bridge', position: Vec3, yaw: number): void {
@@ -190,7 +203,7 @@ export class World {
     const holder = new Group();
     holder.add(root);
     holder.applyMatrix4(matrix);
-    this.scene.add(holder);
+    this.valley.add(holder);
   }
 
   private placeSteps(): void {
@@ -207,24 +220,19 @@ export class World {
       }
       carry -= flat;
     }
-    this.scene.add(staticInstances(geometry, rockMaterial(this.assets, 0.45), matrices));
+    this.valley.add(staticInstances(geometry, rockMaterial(this.assets, 0.45), matrices));
   }
 
   private placeBoulders(): void {
-    const kinds = (['boulder_a', 'boulder_b', 'boulder_c', 'boulder_d'] as const).map((name) =>
-      [0, 1].map((l) => bakeGeometry(this.assets.models[name].scene, `${name}_lod${l}`).geometry));
-    const matrices = kinds.map(() => [[], []] as Matrix4[][]);
-    const put = (x: number, z: number, size: number, sink = 0.35) => {
-      const k = Math.floor(this.rnd() * kinds.length);
-      const turn = new Quaternion().setFromEuler(new Euler((this.rnd() - 0.5) * 0.5, this.rnd() * 6.28, (this.rnd() - 0.5) * 0.5));
-      const scale = new Vector3(size * (0.85 + this.rnd() * 0.4), size * (0.75 + this.rnd() * 0.3), size * (0.85 + this.rnd() * 0.4));
-      const m = new Matrix4().compose(new Vector3(x, this.ground.height(x, z) + size * (0.5 - sink), z), turn, scale);
-      matrices[k][size > 0.8 ? 0 : 1].push(m);
-      if (size > 0.45) this.collision.addMesh(kinds[k][1], m);
+    const pebbles: Matrix4[] = [], stones: Placement[][] = [[], [], [], []];
+    const put = (x: number, z: number, size: number) => {
+      const kind = Math.floor(this.rnd() * 4), turn = new Quaternion().setFromEuler(new Euler((this.rnd() - 0.5) * 0.5, this.rnd() * 6.28, (this.rnd() - 0.5) * 0.5)), y = this.ground.height(x, z);
+      if (size > 0.42) stones[kind].push({ x, y: y + size * 0.24, z, yaw: this.rnd() * 6.28, scale: size, tilt: new Vector3(this.rnd() - 0.5, 2.4, this.rnd() - 0.5).normalize() });
+      else pebbles.push(new Matrix4().compose(new Vector3(x, y + size * 0.15, z), turn, new Vector3().setScalar(size)));
     };
     // Lake group from the reference, right of centre.
     for (const [x, z, s] of [[9, 13, 1.9], [12.4, 11, 1.6], [15.4, 13.6, 2.1], [6.2, 15.6, 1.2], [12, 16.6, 0.9], [18, 10, 1.0], [2, 4, 0.9], [24.5, 18, 2.2], [27, 15, 1.4],
-      [-12, 27, 1.7], [-9, 30, 1.1], [-16, 29, 1.3], [-4, 31.5, 0.8], [-28, 10, 1.8], [-26, -6, 2.2], [-30, -9, 1.6], [-20, -17, 1.9], [-14, -21, 1.3]] as const) put(x, z, s, 0.12);
+      [-12, 27, 1.7], [-9, 30, 1.1], [-16, 29, 1.3], [-4, 31.5, 0.8], [-28, 10, 1.8], [-26, -6, 2.2], [-30, -9, 1.6], [-20, -17, 1.9], [-14, -21, 1.3]] as const) put(x, z, s);
     const near = [[0, 0, 55, 190], [-46, -3, 16, 80], [0, -120, 130, 150], [50, 120, 120, 110]];
     for (const [cx, cz, r, count] of near) for (let i = 0; i < count; i++) {
       const a = this.rnd() * 6.28, d = Math.sqrt(this.rnd()) * r, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, shore = this.ground.shore(x, z);
@@ -234,8 +242,13 @@ export class World {
       if (this.rnd() > 0.12 + bank) continue;
       put(x, z, 0.16 + Math.pow(this.rnd(), 3) * 1.6);
     }
+    this.valley.add(staticInstances(bakeGeometry(this.assets.models.boulder_a.scene, 'boulder_a_lod1').geometry, rockMaterial(this.assets, 0.9), pebbles));
     const material = rockMaterial(this.assets, 0.9);
-    kinds.forEach((lods, i) => lods.forEach((g, l) => { if (matrices[i][l].length) this.scene.add(staticInstances(g, material, matrices[i][l])); }));
+    (['boulder_a', 'boulder_b', 'boulder_c', 'boulder_d'] as const).forEach((name, kind) => {
+      const root = this.assets.models[name].scene, lods = [45, 320].map((maxDistance, l) => ({ maxDistance, shadow: true, parts: [{ geometry: bakeGeometry(root, `${name}_lod${l}`).geometry, material }] }));
+      const species = this.plants.addSpecies(lods, stones[kind], 1);
+      stones[kind].forEach(({ x, y, z, scale }, index) => this.rocks.push({ x, z, size: scale, species, index, trunk: this.collision.addTrunk({ x, z, y: y - scale * 0.5, radius: scale * 0.5, height: scale * 0.78, top: true }) }));
+    });
   }
 
   private foliage = new Map<Material, MeshStandardMaterial>();
@@ -261,13 +274,14 @@ export class World {
 
   private placePlants(): void {
     const pines = this.pineLods(), density = this.quality.treeDensity, rnd = this.rnd;
-    const groups: Placement[][] = [[], [], [], []], broad: Placement[][] = [[], []], shrubs: Placement[] = [], taken: Vector2[] = [];
+    const groups: Placement[][] = [[], [], [], []], broad: Placement[][] = [[], []], shrubs: Placement[] = [], taken: Vector2[] = [], trunks = new Map<Placement, Trunk>();
     const [px, , pz] = PAVILION.position;
     const place = (list: Placement[], x: number, z: number, scale: number, trunk: number, yaw = rnd() * 6.28) => {
       const y = this.ground.height(x, z);
-      list.push({ x, y, z, yaw, scale, tint: rnd() });
+      const item = { x, y, z, yaw, scale, tint: rnd() };
+      list.push(item);
       taken.push(new Vector2(x, z));
-      if (trunk) this.collision.addTrunk({ x, z, y, radius: trunk * scale, height: 4 * scale });
+      trunks.set(item, this.collision.addTrunk({ x, z, y, radius: trunk * scale, height: 4 * scale }));
     };
     // Hero pines that frame the opening view.
     for (const [x, z, kind, scale] of [[-25, 25, 0, 1.25], [-32, 14, 2, 1.2], [-47, 13, 0, 1.0], [-55, 20, 1, 1.05], [-61, -8, 2, 1.1], [-52, -20, 0, 0.95], [-20, -26, 2, 1.0],
@@ -277,6 +291,11 @@ export class World {
     const inClear = (x: number, z: number, gap: number) =>
       this.ground.trail(x, z) > 0.02 || Math.hypot(x - px, z - pz) < 10 || Math.hypot(x - SPAWN[0], z - SPAWN[2]) < 11
       || Math.hypot(x - BRIDGE.position[0], z - BRIDGE.position[2]) < 16 || taken.some((t) => (t.x - x) ** 2 + (t.y - z) ** 2 < gap * gap);
+    // Young trees around the landing, light enough for bare hands.
+    for (let i = 0; i < 260 && broad[0].length + broad[1].length < 46; i++) {
+      const a = rnd() * 6.28, d = 12 + rnd() * 48, x = SPAWN[0] + Math.cos(a) * d, z = SPAWN[2] + Math.sin(a) * d;
+      if (this.ground.shore(x, z) > 2 && !inClear(x, z, 4)) place(broad[i % 2], x, z, 0.26 + rnd() * 0.16, 0.28);
+    }
     for (let i = 0; i < 9000 * density; i++) {
       const x = (rnd() - 0.5) * 700, z = (rnd() - 0.5) * 700, shore = this.ground.shore(x, z);
       if (shore < 3.5) continue;
@@ -284,18 +303,21 @@ export class World {
       if (rnd() > smoothstep(-0.25, 0.3, grove + smoothstep(50, 190, away) * 0.45 - 0.04) * smoothstep(2, 16, shore)) continue;
       const slope = this.ground.normal(x, z).y;
       if (slope < 0.62 || inClear(x, z, away < 120 ? 5 : 3.2)) continue;
+      const biome = zoneAt(x, z)?.biome;
+      if (biome && (biome !== 'frost' || rnd() > 0.35)) continue;
       const pick = rnd();
       if (pick < 0.62 || away > 200) place(groups[Math.floor(rnd() * 4)], x, z, 0.75 + rnd() * 0.6, 0.3);
       else place(broad[Math.floor(rnd() * 2)], x, z, 0.7 + rnd() * 0.55, 0.28);
     }
     for (let i = 0; i < 2600 * density; i++) {
       const a = rnd() * 6.28, d = Math.sqrt(rnd()) * 190, x = Math.cos(a) * d, z = Math.sin(a) * d;
-      if (this.ground.shore(x, z) < 1.2 || fbm2(x * 0.05 + 3, z * 0.05, 3) < -0.02 || this.ground.normal(x, z).y < 0.55) continue;
+      if (this.ground.shore(x, z) < 1.2 || zoneAt(x, z) || fbm2(x * 0.05 + 3, z * 0.05, 3) < -0.02 || this.ground.normal(x, z).y < 0.55) continue;
       if (this.ground.trail(x, z) > 0.02 || Math.hypot(x - px, z - pz) < 7.5 || Math.hypot(x - SPAWN[0], z - SPAWN[2]) < 6) continue;
       shrubs.push({ x, y: this.ground.height(x, z), z, yaw: rnd() * 6.28, scale: 0.55 + rnd() * 0.9, tint: rnd() });
     }
-    pines.forEach((lods, i) => this.plants.addSpecies(lods, groups[i], i === 3 ? 9 : 7));
-    broad.forEach((items, i) => this.plants.addSpecies(this.plantLods('broadleaf', i ? 'broad_b' : 'broad_a'), items, 7.5));
+    const register = (species: Species, conifer: boolean) => species.items.forEach((item, index) => this.trees.push({ species, index, trunk: trunks.get(item)!, conifer }));
+    pines.forEach((lods, i) => register(this.plants.addSpecies(lods, groups[i], i === 3 ? 9 : 7), true));
+    broad.forEach((items, i) => register(this.plants.addSpecies(this.plantLods('broadleaf', i ? 'broad_b' : 'broad_a'), items, 7.5), false));
     const [s0, s1, s2] = this.plantLods('broadleaf', 'shrub_a');
     this.plants.addSpecies([{ ...s0, maxDistance: 14 }, { ...s1, maxDistance: 45, shadow: false }, { ...s2, maxDistance: 170 }], shrubs, 1.2);
 
@@ -314,8 +336,8 @@ export class World {
   }
 
   update(camera: Camera, forward: Vector3, player: Vector3): void {
-    this.terrain.update(camera.position);
-    this.plants.update(camera, forward);
+    this.terrain?.update(camera.position);
+    this.plants?.update(camera, forward);
     for (const g of this.grass) g.update(camera.position, forward, player);
     // Snap the shadow frustum to texels so edges do not crawl.
     const r = this.quality.shadowRadius, texel = (r * 2) / this.quality.shadowMap;

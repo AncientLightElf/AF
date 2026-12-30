@@ -75,3 +75,43 @@ Setelah mengubah `src/shared/layout.ts` (sungai, jalur, posisi danau), jalankan:
 ```bash
 npm run bake:terrain
 ```
+
+## Karakter dan senjata
+
+`models/heroes/<id>.glb` (`-lite` untuk HP) dan `models/weapons/<id>.glb` dibuat `tools/bake/cast.ts` dari model sumber milik proyek "Jade Heaven". Semua karakter diikat ulang ke rangka dalam pose T oleh `tools/rig/` (Python: numpy, scipy, PyMaxflow), lalu senjatanya dipisah supaya bisa ditukar. Titik asal senjata ada di telapak tangan, +Y ke ujung.
+
+Model berikut CC BY 4.0. Perubahan: segitiga dikurangi, tekstur dikompres ulang, rangka dan animasi ditambahkan, pose diubah, senjata dipisah.
+
+| Karakter | Karya | Pembuat |
+| --- | --- | --- |
+| `fenwillow` | [FENWILLOW // The Meadowlight Wanderer](https://sketchfab.com/3d-models/fenwillow-the-meadowlight-wanderer-e71b5a8e823547e981a5b035959be275) | Atahan3D |
+| `wyrm` | [DRAGON NEMESIS // The Infernal Wyrm](https://sketchfab.com/3d-models/dragon-nemesis-the-infernal-wyrm-e2d20f8953f244bdb9df97e1b5ae1f1c) | Atahan3D |
+| `nyxarion` | [NYXARION NEMESIS // The Violet Eclipse](https://sketchfab.com/3d-models/nyxarion-nemesis-the-violet-eclipse-e6c60be90b8c48b9b8d45b38aa71f9cf) | Atahan3D |
+| `paladin` | [THE SAVIOR // Dark Fantasy Paladin](https://sketchfab.com/3d-models/the-savior-dark-fantasy-paladin-f6d775c421654b1eb4a4fdd8e7c85959) | Atahan.Danaci |
+| `shirayume` | [SHIRAYUME // The Ninefold Wraith](https://sketchfab.com/3d-models/shirayume-the-ninefold-wraith-0499422e60064445a83ffd42c43516bc) | Atahan3D |
+
+Kaki `shirayume` adalah rekonstruksi: patung aslinya duduk, jadi kakinya diambil dari `fox.glb` dan diberi warna kulitnya.
+
+**Lisensi belum diketahui** (disediakan pemilik repo): `maiden`, `swordsman`, `assassin`, `exorcist`, `morvessa`, `durnhelm`, `thragmor`. Pastikan izinnya sebelum dipakai komersial.
+
+## Suara karakter
+
+`src/ui/voice/heroes/*.mp3` direkam `tools/voice/heroes.ts` lewat VOICEVOX, semuanya berbahasa Jepang. Kredit wajib dicantumkan (ada di Bantuan):
+
+| Karakter | Kredit |
+| --- | --- |
+| `fox` | VOICEVOX:WhiteCUL |
+| `swordsman` | VOICEVOX:玄野武宏 |
+| `maiden` | VOICEVOX:春日部つむぎ |
+| `fenwillow` | VOICEVOX:満別花丸 |
+| `shirayume` | VOICEVOX:東北イタコ |
+| `exorcist` | VOICEVOX:冥鳴ひまり |
+| `assassin` | VOICEVOX:四国めたん |
+| `morvessa` | VOICEVOX:波音リツ |
+| `paladin` | VOICEVOX:†聖騎士 紅桜† |
+| `thragmor` | VOICEVOX:青山龍星 |
+| `wyrm` | VOICEVOX:青山龍星 |
+| `durnhelm` | VOICEVOX:麒ヶ島宗麟 |
+| `nyxarion` | VOICEVOX:後鬼 |
+
+青山龍星 dan 後鬼: izin gratisnya untuk pemakaian perorangan; perusahaan perlu mengecek ketentuannya lebih dulu.

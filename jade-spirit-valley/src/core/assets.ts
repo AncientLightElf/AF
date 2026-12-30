@@ -4,7 +4,8 @@ import {
 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { HEIGHT_MIN, HEIGHT_RANGE, HEIGHT_RES } from '../shared/layout.ts';
+import type { HeroId } from '../shared/roster.ts';
+import { HEIGHT_MIN, HEIGHT_RANGE, HEIGHT_RES, WORLD_SIZE, ZONES, within } from '../shared/layout.ts';
 
 declare const __ASSET_BASE__: string;
 const BASE = __ASSET_BASE__;
@@ -17,8 +18,8 @@ export const MODEL_FILES = {
   mesa_a: 'models/mesa_a.glb', mesa_b: 'models/mesa_b.glb', pillar_a: 'models/pillar_a.glb', crag_a: 'models/crag_a.glb', crag_b: 'models/crag_b.glb',
   float_a: 'models/float_a.glb', float_b: 'models/float_b.glb',
 } as const;
-/** The playable character; `lite` is the phone version. ASSETS.md lists the clips and bones it needs. */
-export const CHARACTER = { file: 'models/fox.glb', lite: 'models/fox-lite.glb', spell: 0x8a20ff } as const;
+/** Models of the playable characters; the `-lite` files are the phone versions. ASSETS.md lists the clips and bones they need. */
+const heroFile = (id: HeroId, lite: boolean) => `models/${id === 'fox' ? '' : 'heroes/'}${id}${lite ? '-lite' : ''}.glb`;
 export type ModelName = keyof typeof MODEL_FILES;
 
 const TEXTURE_FILES = {
@@ -36,8 +37,32 @@ export interface Assets {
   maskMap: DataTexture;
 }
 
-export const loadCharacter = (lite: boolean, onProgress: (ratio: number) => void): Promise<GLTF> =>
-  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(BASE + CHARACTER[lite ? 'lite' : 'file'], (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); });
+const heroes = new Map<HeroId, Promise<GLTF>>();
+/** Characters stay in memory once loaded, so switching back is instant. */
+export function loadHero(id: HeroId, lite: boolean): Promise<GLTF> {
+  let hero = heroes.get(id);
+  if (!hero) {
+    hero = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(BASE + heroFile(id, lite));
+    heroes.set(id, hero);
+    hero.catch(() => heroes.delete(id));
+  }
+  return hero;
+}
+const arms = new Map<HeroId, Promise<GLTF>>();
+/** A weapon on its own: origin in the palm, +Y towards the point. Every call gives a fresh copy. */
+export async function loadArm(id: HeroId): Promise<Object3D> {
+  let file = arms.get(id);
+  if (!file) {
+    file = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${BASE}models/weapons/${id}.glb`);
+    arms.set(id, file);
+    file.catch(() => arms.delete(id));
+  }
+  const copy = (await file).scene.clone();
+  copy.traverse((o) => { if ((o as Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
+  return copy;
+}
+export const armUrl = (id: string) => `${BASE}portraits/arms/${id}.webp`;
+export const portraitUrl = (id: HeroId, kind: 'face' | 'pose') => `${BASE}portraits/${id}-${kind}.webp`;
 
 async function binary(path: string): Promise<ArrayBuffer> {
   const res = await fetch(BASE + path);
@@ -45,7 +70,22 @@ async function binary(path: string): Promise<ArrayBuffer> {
   return res.arrayBuffer();
 }
 
-export async function loadAssets(anisotropy: number, onProgress: (ratio: number) => void): Promise<Assets> {
+async function loadTexture(images: TextureLoader, key: TextureName, anisotropy: number): Promise<Texture> {
+  const t = await images.loadAsync(`${BASE}textures/${TEXTURE_FILES[key]}`);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.anisotropy = anisotropy;
+  t.colorSpace = key.endsWith('N') || key === 'noise' ? NoColorSpace : SRGBColorSpace;
+  return t;
+}
+
+/** The two pictures the main screen needs; everything else follows in the background. */
+export type StageTextures = Pick<Record<TextureName, Texture>, 'noise' | 'menu'>;
+export async function loadStage(anisotropy: number): Promise<StageTextures> {
+  const images = new TextureLoader(), [noise, menu] = await Promise.all([loadTexture(images, 'noise', anisotropy), loadTexture(images, 'menu', anisotropy)]);
+  return { noise, menu };
+}
+
+export async function loadAssets(stage: StageTextures, anisotropy: number, onProgress: (ratio: number) => void): Promise<Assets> {
   const manager = new LoadingManager();
   const gltf = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
   const images = new TextureLoader(manager);
@@ -60,13 +100,7 @@ export async function loadAssets(anisotropy: number, onProgress: (ratio: number)
 
   const [models, textures, rawHeights, rawMask] = await Promise.all([
     loadAll<ModelName, GLTF>(MODEL_FILES, (file) => gltf.loadAsync(BASE + file)),
-    loadAll<TextureName, Texture>(TEXTURE_FILES, async (file, key) => {
-      const t = await images.loadAsync(`${BASE}textures/${file}`);
-      t.wrapS = t.wrapT = RepeatWrapping;
-      t.anisotropy = anisotropy;
-      t.colorSpace = key.endsWith('N') || key === 'noise' ? NoColorSpace : SRGBColorSpace;
-      return t;
-    }),
+    loadAll<TextureName, Texture>(TEXTURE_FILES, async (_, key) => (key === 'noise' || key === 'menu' ? stage[key] : loadTexture(images, key, anisotropy))),
     track(binary('terrain/height.u16')),
     track(binary('terrain/mask.rgba')),
   ]);
@@ -77,6 +111,14 @@ export async function loadAssets(anisotropy: number, onProgress: (ratio: number)
   heightMap.minFilter = heightMap.magFilter = NearestFilter;
   heightMap.needsUpdate = true;
   const mask = new Uint8Array(rawMask);
+  // Bare ground where rock, ice and old stone take over from the meadow.
+  for (const zone of ZONES) {
+    const bare = { bamboo: 0.45, quarry: 0.95, grotto: 0.75, ruins: 0.7, volcano: 1, frost: 1 }[zone.biome], cell = WORLD_SIZE / (HEIGHT_RES - 1), index = (v: number) => Math.round((v + WORLD_SIZE / 2) / cell);
+    for (let j = index(zone.z - zone.r); j <= index(zone.z + zone.r); j++) for (let i = index(zone.x - zone.r); i <= index(zone.x + zone.r); i++) {
+      const at = (j * HEIGHT_RES + i) * 4 + 1;
+      mask[at] *= 1 - bare * within(zone, i * cell - WORLD_SIZE / 2, j * cell - WORLD_SIZE / 2);
+    }
+  }
   const maskMap = new DataTexture(mask, HEIGHT_RES, HEIGHT_RES, RGBAFormat);
   maskMap.minFilter = maskMap.magFilter = LinearFilter;
   maskMap.needsUpdate = true;

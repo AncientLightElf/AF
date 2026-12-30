@@ -1,6 +1,6 @@
-import { MeshStandardMaterial, Vector2, type IUniform, type WebGLProgramParametersWithUniforms } from 'three';
+import { MeshStandardMaterial, Vector2, Vector3, type IUniform, type WebGLProgramParametersWithUniforms } from 'three';
 import type { Assets } from '../core/assets.ts';
-import { WORLD_SIZE } from '../shared/layout.ts';
+import { WORLD_SIZE, ZONES, type Biome } from '../shared/layout.ts';
 
 export const time: IUniform<number> = { value: 0 };
 
@@ -108,6 +108,8 @@ export function rockMaterial(assets: Assets, moss: number): MeshStandardMaterial
     }`));
 }
 
+const zone = (biome: Biome) => { const { x, z, r } = ZONES.find((k) => k.biome === biome)!; return { value: new Vector3(x, z, r) }; };
+
 export function terrainMaterial(assets: Assets): MeshStandardMaterial {
   const t = assets.textures;
   const m = new MeshStandardMaterial({ roughness: 1 });
@@ -115,8 +117,9 @@ export function terrainMaterial(assets: Assets): MeshStandardMaterial {
     Object.assign(s.uniforms, {
       tGrass: { value: t.grass }, tGrassN: { value: t.grassN }, tDirt: { value: t.dirt }, tDirtN: { value: t.dirtN },
       tWaterN: { value: t.waterN }, tMask: { value: assets.maskMap }, uWorld: { value: new Vector2(WORLD_SIZE, 1 / WORLD_SIZE) },
+      uVolcano: zone('volcano'), uFrost: zone('frost'), uQuarry: zone('quarry'), uGrotto: zone('grotto'), uRuins: zone('ruins'),
     });
-    addLayers(s, assets, 'uniform sampler2D tGrass, tGrassN, tDirt, tDirtN, tMask, tWaterN;\nuniform vec2 uWorld;\nuniform float uTime;', /* glsl */ `
+    addLayers(s, assets, 'uniform sampler2D tGrass, tGrassN, tDirt, tDirtN, tMask, tWaterN;\nuniform vec2 uWorld;\nuniform float uTime;\nuniform vec3 uVolcano, uFrost, uQuarry, uGrotto, uRuins;\nvec3 gGlow = vec3(0.0);\nfloat zoneAt(vec3 z, vec2 p, float rough) { return smoothstep(0.0, 9.0, z.z - distance(p, z.xy) + (rough - 0.5) * 14.0); }', /* glsl */ `
     {
       vec3 n = normalize(vWorldN);
       float dist = distance(vWorld, cameraPosition);
@@ -146,6 +149,28 @@ export function terrainMaterial(assets: Assets): MeshStandardMaterial {
       c = mix(c, dirt, trail);
       gNormal = normalize(mix(gNormal, dirtN, trail));
 
+      // Regions: gravel, crystal dust, flagstones, basalt with glowing cracks, snow.
+      float patchy = b * 0.6 + a * 0.4;
+      float quarry = zoneAt(uQuarry, uv, patchy), grotto = zoneAt(uGrotto, uv, patchy), ruins = zoneAt(uRuins, uv, patchy), volcano = zoneAt(uVolcano, uv, patchy), frost = zoneAt(uFrost, uv, patchy);
+      vec3 gravel = texture2D(tLichen, uv * 0.5).rgb * vec3(0.60, 0.56, 0.50) * (0.5 + luma(texture2D(tRock, uv * 0.8).rgb) * 2.0);
+      c = mix(c, gravel, quarry * 0.85);
+      c = mix(c, gravel * vec3(0.72, 0.80, 1.15), grotto * 0.8);
+      vec2 flag = uv * 0.55, cell = fract(flag + vec2(0.5 * mod(floor(flag.y), 2.0), 0.0));
+      float joint = smoothstep(0.0, 0.05, min(min(cell.x, 1.0 - cell.x), min(cell.y, 1.0 - cell.y)));
+      c = mix(c, mix(c, gravel * vec3(1.0, 1.02, 0.95) * mix(0.45, 1.1, joint), step(0.36, b)), ruins * 0.85);
+      if (volcano > 0.0) {
+        float crack = abs(texture2D(tNoise, uv * 0.021).r - 0.5) + abs(texture2D(tNoise, uv * 0.083).g - 0.5) * 0.45;
+        float seam = smoothstep(0.045, 0.004, crack) * smoothstep(0.55, 1.0, volcano) * (1.0 - steep);
+        c = mix(c, vec3(0.038, 0.034, 0.036) * (0.5 + luma(texture2D(tRock, uv * 0.42).rgb) * 3.4), volcano);
+        gNormal = normalize(mix(gNormal, rockN, volcano * 0.8));
+        gRough = mix(gRough, 0.62, volcano);
+        gGlow = vec3(3.2, 0.62, 0.08) * seam * (0.55 + 0.45 * sin(uTime * 0.7 + uv.x * 0.3 + uv.y * 0.21));
+      }
+      float snow = frost * smoothstep(0.45, 0.8, n.y);
+      c = mix(c, vec3(0.70, 0.79, 0.90) * (0.86 + 0.2 * b), snow);
+      gNormal = normalize(mix(gNormal, normalize(n + vec3(dn.x, 0.0, dn.y) * 0.25), snow));
+      gRough = mix(gRough, 0.55, snow);
+
       // Pebbled shore and lake bed.
       float shore = 1.0 - smoothstep(0.12, 0.75, vWorld.y + (b - 0.5) * 0.7);
       vec3 pebble = texture2D(tLichen, uv * 0.55).rgb * vec3(0.62, 0.60, 0.52) * (0.55 + luma(texture2D(tRock, uv * 0.9).rgb) * 2.2);
@@ -158,6 +183,7 @@ export function terrainMaterial(assets: Assets): MeshStandardMaterial {
       c *= 1.0 + under * smoothstep(0.12, 0.0, abs(ca - cb)) * 0.7;
       diffuseColor.rgb = c * mix(0.62, 1.08, smoothstep(0.75, 0.3, mask.b));
     }`);
+    s.fragmentShader = inject(s.fragmentShader, '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += gGlow;');
   });
 }
 

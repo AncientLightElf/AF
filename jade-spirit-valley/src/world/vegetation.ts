@@ -4,29 +4,34 @@ import {
 } from 'three';
 
 export interface PlantLod { parts: { geometry: BufferGeometry; material: Material }[]; maxDistance: number; shadow: boolean }
-export interface Placement { x: number; y: number; z: number; yaw: number; scale: number; tint: number; tilt?: Vector3 }
+/** `tint` runs from cool to warm green; without it the colours of the model stay. */
+export interface Placement { x: number; y: number; z: number; yaw: number; scale: number; tint?: number; tilt?: Vector3 }
 
 const m4 = new Matrix4(), q = new Quaternion(), tiltQ = new Quaternion(), UP = new Vector3(0, 1, 0), s3 = new Vector3(), p3 = new Vector3();
 
 /** One species: static placements, redistributed over LOD instance buffers as the view moves. */
-class Species {
+export class Species {
+  /** Set when an instance changed, so the buffers are filled again. */
+  stale = false;
   private meshes: InstancedMesh[][];
   private matrices: Float32Array;
   private colors: Float32Array;
   private spheres: Float32Array;
+  private hidden: Uint8Array;
 
-  constructor(private lods: PlantLod[], items: Placement[], radius: number, parent: Object3D, layer: number) {
+  constructor(readonly lods: PlantLod[], readonly items: Placement[], radius: number, parent: Object3D, layer: number) {
     const n = items.length;
     this.matrices = new Float32Array(n * 16);
     this.colors = new Float32Array(n * 3);
     this.spheres = new Float32Array(n * 5);
+    this.hidden = new Uint8Array(n);
     const c = new Color();
     items.forEach((it, i) => {
       q.setFromAxisAngle(UP, it.yaw);
       if (it.tilt) q.premultiply(tiltQ.setFromUnitVectors(UP, it.tilt));
       m4.compose(p3.set(it.x, it.y, it.z), q, s3.setScalar(it.scale)).toArray(this.matrices, i * 16);
       // Cool shaded green to warm sunlit green.
-      c.setRGB(0.72 + it.tint * 0.62, 0.86 + it.tint * 0.24, 0.92 - it.tint * 0.34).toArray(this.colors, i * 3);
+      (it.tint === undefined ? c.set(0xffffff) : c.setRGB(0.72 + it.tint * 0.62, 0.86 + it.tint * 0.24, 0.92 - it.tint * 0.34)).toArray(this.colors, i * 3);
       this.spheres.set([it.x, it.y + radius * it.scale * 0.6, it.z, radius * it.scale, 0.85 + ((i * 0.618) % 1) * 0.3], i * 5);
     });
     this.meshes = lods.map((lod) => lod.parts.map(({ geometry, material }) => {
@@ -45,9 +50,22 @@ class Species {
     }));
   }
 
+  /** Resizes or leans one instance; size 0 hides it. */
+  pose(i: number, size: number, lean = 0, towards = 0): void {
+    const it = this.items[i];
+    q.setFromAxisAngle(UP, it.yaw);
+    if (it.tilt) q.premultiply(tiltQ.setFromUnitVectors(UP, it.tilt));
+    if (lean) q.premultiply(tiltQ.setFromAxisAngle(p3.set(Math.cos(towards), 0, -Math.sin(towards)), lean));
+    m4.compose(p3.set(it.x, it.y, it.z), q, s3.setScalar(it.scale * Math.max(size, 1e-3))).toArray(this.matrices, i * 16);
+    this.hidden[i] = size <= 0 ? 1 : 0;
+    this.stale = true;
+  }
+
   update(eye: Vector3, frustum: Frustum, shadowRadius: number): void {
+    this.stale = false;
     const counts = this.lods.map(() => 0), sphere = new Sphere();
     for (let i = 0, n = this.matrices.length / 16; i < n; i++) {
+      if (this.hidden[i]) continue;
       const o = i * 5, d = Math.hypot(this.spheres[o] - eye.x, this.spheres[o + 1] - eye.y, this.spheres[o + 2] - eye.z);
       const lod = this.lods.findIndex((l) => d * this.spheres[o + 4] < l.maxDistance);
       if (lod < 0) continue;
@@ -81,13 +99,18 @@ export class Vegetation extends Group {
 
   constructor(private shadowRadius: number) { super(); }
 
-  addSpecies(lods: PlantLod[], items: Placement[], radius: number, layer = 0): void {
-    this.species.push(new Species(lods, items, radius, this, layer));
+  addSpecies(lods: PlantLod[], items: Placement[], radius: number, layer = 0): Species {
+    const species = new Species(lods, items, radius, this, layer);
+    this.species.push(species);
     this.lastEye.set(Infinity, 0, 0);
+    return species;
   }
 
   update(camera: Camera, forward: Vector3): void {
-    if (camera.position.distanceToSquared(this.lastEye) < 4 && forward.dot(this.lastView) > 0.9985) return;
+    if (camera.position.distanceToSquared(this.lastEye) < 4 && forward.dot(this.lastView) > 0.9985) {
+      for (const s of this.species) if (s.stale) s.update(this.lastEye, this.frustum, this.shadowRadius);
+      return;
+    }
     this.lastEye.copy(camera.position);
     this.lastView.copy(forward);
     this.frustum.setFromProjectionMatrix(this.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

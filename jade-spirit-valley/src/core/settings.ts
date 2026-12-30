@@ -1,3 +1,4 @@
+import { HEROES, type HeroId } from '../shared/roster.ts';
 import type { QualityName } from './quality.ts';
 
 export interface Settings {
@@ -10,9 +11,16 @@ export interface Settings {
   adaptive: boolean;
   meter: boolean;
   voice: boolean;
+  /** Sounds of work and nature. */
+  sound: boolean;
+  /** Picks up nearby finds without a key press. */
+  loot: boolean;
+  hero: HeroId;
+  /** Weapon each hero carries, where it is not their own. */
+  arms: Partial<Record<HeroId, string>>;
 }
 
-const KEY = 'jade-spirit-valley', DEFAULTS: Settings = { quality: 'auto', fps: 'auto', scale: 1, adaptive: true, meter: false, voice: true };
+const KEY = 'jade-spirit-valley', DEFAULTS: Settings = { quality: 'auto', fps: 'auto', scale: 1, adaptive: true, meter: false, voice: true, sound: true, loot: true, hero: 'fox', arms: {} };
 const VALID: { [K in keyof Settings]: (value: unknown) => boolean } = {
   quality: (v) => ['auto', 'low', 'medium', 'high'].includes(v as string),
   fps: (v) => ['auto', 30, 60, 0].includes(v as string | number),
@@ -20,18 +28,22 @@ const VALID: { [K in keyof Settings]: (value: unknown) => boolean } = {
   adaptive: (v) => typeof v === 'boolean',
   meter: (v) => typeof v === 'boolean',
   voice: (v) => typeof v === 'boolean',
+  sound: (v) => typeof v === 'boolean',
+  loot: (v) => typeof v === 'boolean',
+  hero: (v) => HEROES.some((h) => h.id === v),
+  arms: (v) => !!v && typeof v === 'object' && Object.entries(v).every((pair) => pair.every((id) => id === 'none' || HEROES.some((h) => h.id === id))),
 };
 
 export function loadSettings(): Settings {
   try {
     const stored = Object.entries(JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}).filter(([k, v]) => VALID[k as keyof Settings]?.(v));
-    return { ...DEFAULTS, ...Object.fromEntries(stored) };
+    return { ...DEFAULTS, arms: {}, ...Object.fromEntries(stored) };
   } catch {
-    return { ...DEFAULTS };
+    return { ...DEFAULTS, arms: {} };
   }
 }
 
-function saveSettings(settings: Settings): void {
+export function saveSettings(settings: Settings): void {
   // Storage can be blocked in private windows; the choice then lasts for this visit only.
   try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* not persisted */ }
 }
@@ -47,13 +59,13 @@ export function bindSettings(dialog: HTMLDialogElement, settings: Settings, onCh
   field('scale').value = String(settings.scale * 100);
   field('adaptive').checked = settings.adaptive;
   field('meter').checked = settings.meter;
-  field('voice').checked = settings.voice;
+  for (const name of ['voice', 'sound', 'loot'] as const) field(name).checked = settings[name];
   show();
   form.addEventListener('input', () => {
     const fps = field('fps').value;
     Object.assign(settings, {
       quality: field('quality').value, fps: fps === 'auto' ? fps : Number(fps), scale: Number(field('scale').value) / 100,
-      adaptive: field('adaptive').checked, meter: field('meter').checked, voice: field('voice').checked,
+      adaptive: field('adaptive').checked, meter: field('meter').checked, voice: field('voice').checked, sound: field('sound').checked, loot: field('loot').checked,
     });
     show();
     saveSettings(settings);
