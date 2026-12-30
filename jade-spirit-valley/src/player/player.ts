@@ -11,8 +11,6 @@ import { Trail } from './trail.ts';
 const RADIUS = 0.3, HEIGHT = 1.75, GRAVITY = 20, JUMP = 7, STEP = 1 / 120;
 export const SPEED = { walk: 1.8, jog: 3.5, sprint: 6.5, swim: 2.5, sword: 16 };
 const MAX_SLOPE_Y = 0.62, STEP_UP = 0.32, WADE_DEPTH = 0.95, SWIM_DEPTH = 1.22, FLOAT = 1.34, BOUNDS = 340, CEILING = 150;
-/** Ground speed at which each clip's feet stay planted. */
-const CLIP_SPEED = { walk: 1.52, run: 4.9 };
 /** Share of the cast clip after which the bolt leaves the hand. */
 const RELEASE = 0.55;
 
@@ -301,7 +299,7 @@ export class Player extends Group {
     const run = MathUtils.smoothstep(speed, 2.2, 4), walk = MathUtils.smoothstep(speed, 0.15, 1.1) * (1 - run), rising = air && this.jumped && this.velocity.y > -2.5;
     const swim = MathUtils.smoothstep(speed, 0.3, 1.2), scale = this.hero.scale ?? 1;
     const goal = this.mount ? { ride: 1 } : this.mode === 'fly' ? { fly: 1 } : this.mode === 'swim' ? { swim, tread: 1 - swim } : air ? { jump: rising ? 1 : 0, fall: rising ? 0 : 1 } : { idle: 1 - walk - run, walk, run };
-    const cadence = MathUtils.clamp(MathUtils.lerp(speed / CLIP_SPEED.walk, speed / CLIP_SPEED.run, run) / scale, 0.5, 1.7);
+    const cadence = MathUtils.clamp(MathUtils.lerp(speed / body.pace.walk, speed / body.pace.run, run) / scale, 0.5, 1.7);
     // Swimmers lie at the surface, riders sit with their hips in the saddle, flyers bank.
     const lift = this.mount ? this.mount.seat - body.hips : this.mode === 'swim' ? 0.12 + 0.3 * swim : this.mode === 'fly' ? 0.16 : 0;
     body.position.y += (lift - body.position.y) * (this.mount ? 1 : 1 - Math.exp(-dt * 8));

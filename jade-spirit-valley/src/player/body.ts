@@ -1,6 +1,7 @@
 import { AnimationMixer, Box3, Group, LoopOnce, LoopRepeat, MathUtils, Matrix4, Mesh, Vector3, type AnimationAction, type Material, type Object3D } from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Hero } from '../shared/roster.ts';
+import { gait } from './gait.ts';
 import { dressMaterial } from './skin.ts';
 import { Springs } from './springs.ts';
 
@@ -23,6 +24,8 @@ export class Body extends Group {
   readonly face: number;
   readonly hips: number;
   readonly tall: number;
+  /** Ground speed at which the feet of each clip stay planted, at the size of the model. */
+  readonly pace = { walk: 1.52, run: 4.9 };
   private moves: Record<Move, AnimationAction>;
   private weights = Object.fromEntries(MOVES.map((m) => [m, m === 'idle' ? 1 : 0])) as Record<Move, number>;
   private acts = new Map<string, Act>();
@@ -54,6 +57,8 @@ export class Body extends Group {
       own.tracks = own.tracks.filter((t) => !Springs.owns(t.name.split('.')[0]));
       return own;
     });
+    // Treading water borrows the loose limbs of a fall when a pack has no clip for it.
+    if (!this.has('tread') && this.has('fall')) { const tread = this.clips.find((c) => c.name === 'fall')!.clone(); tread.name = 'tread'; this.clips.push(tread); for (const step of ['walk', 'run'] as const) this.pace[step] = gait(scene, this.clips.find((c) => c.name === step)!); }
     this.moves = Object.fromEntries(MOVES.map((name) => {
       const action = this.action(name);
       if (name === 'jump') { action.setLoop(LoopOnce, 1); action.clampWhenFinished = true; }

@@ -121,20 +121,31 @@ function borrow(fox: Document, source: Document): void {
 }
 
 /** Moves the weapon modelled into a hand onto a bone of its own, so it can be put away. Everything beyond reach of the fist belongs to it. */
-function split(doc: Document, side: 'L' | 'R', name: string, reach: number): void {
+function split(doc: Document, side: 'L' | 'R', name: string, reach: number, core = 0): void {
   const skin = doc.getRoot().listSkins()[0], joints = skin.listJoints(), index = joints.findIndex((j) => j.getName() === `hand.${side}`), hand = joints[index], bind = skin.getInverseBindMatrices()!;
   const inverse = joints.map((_, i) => bind.getElement(i, []) as number[]), bone = doc.createNode(name), slot = joints.length;
   hand.addChild(bone);
   skin.addJoint(bone);
   bind.setArray(Float32Array.from([...inverse, inverse[index]].flat())).setNormalized(false);
   const s = skeleton(doc), palm = s.get(`hand.${side}`).getWorldPosition(new Vector3()), fist = s.get(`fingers1.${side}`).getWorldPosition(new Vector3()).lerp(palm, 0.2), own = new Set(joints.flatMap((j, i) => (new RegExp(`^(hand|fingers\\d|thumb\\d|forearm)\\.${side}$`).test(j.getName()) ? [i] : [])));
+  const toBind = new Matrix4().fromArray(s.get(`hand.${side}`).matrixWorld.elements).multiply(new Matrix4().fromArray(inverse[index]));
+  // The shaft inside the fist: whatever hugs the line through everything outside it.
+  const beyond: Vector3[] = [], middle = new Vector3(), line = new Vector3(0.31, 0.83, 0.47);
+  if (core) {
+    for (const prim of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) {
+      const place = prim.getAttribute('POSITION')!, j = prim.getAttribute('JOINTS_0')!, w = prim.getAttribute('WEIGHTS_0')!;
+      for (let i = 0; i < j.getCount(); i++) { const b = w.getElement(i, []), at = new Vector3().fromArray(place.getElement(i, [])).applyMatrix4(toBind); if (j.getElement(i, [])[b.indexOf(Math.max(...b))] === index && at.distanceTo(fist) > reach) beyond.push(at); }
+    }
+    for (const p of beyond) middle.addScaledVector(p, 1 / beyond.length);
+    for (let k = 0; k < 40; k++) { const sum = new Vector3(); for (const p of beyond) { const d = p.clone().sub(middle); sum.addScaledVector(d, d.dot(line)); } line.copy(sum.normalize()); }
+  }
+  const hugs = (p: Vector3) => core > 0 && p.clone().sub(middle).addScaledVector(line, -p.clone().sub(middle).dot(line)).length() < core;
   let moved = 0;
   for (const prim of doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives())) {
     const place = prim.getAttribute('POSITION')!, j = prim.getAttribute('JOINTS_0')!, w = prim.getAttribute('WEIGHTS_0')!, jv = Uint16Array.from({ length: j.getCount() * 4 }), wv = new Float32Array(w.getCount() * 4), a: number[] = [], b: number[] = [], p: number[] = [], v = new Vector3();
-    const toBind = new Matrix4().fromArray(s.get(`hand.${side}`).matrixWorld.elements).multiply(new Matrix4().fromArray(inverse[index]));
     for (let i = 0; i < j.getCount(); i++) {
       j.getElement(i, a); w.getElement(i, b); place.getElement(i, p);
-      const best = a[b.indexOf(Math.max(...b))], far = v.fromArray(p).applyMatrix4(toBind).distanceTo(fist) > reach;
+      const best = a[b.indexOf(Math.max(...b))], far = v.fromArray(p).applyMatrix4(toBind).distanceTo(fist) > reach || hugs(v);
       const mine = far && own.has(best) && !joints[best].getName().startsWith('forearm');
       jv.set(mine ? [slot, 0, 0, 0] : a, i * 4); wv.set(mine ? [1, 0, 0, 0] : b, i * 4);
       if (mine) moved++;
@@ -143,12 +154,12 @@ function split(doc: Document, side: 'L' | 'R', name: string, reach: number): voi
   }
   console.log('  weapon', name, moved, 'vertices');
 }
-const MODELLED: Partial<Record<string, [side: 'L' | 'R', name: string, reach: number][]>> = { thragmor: [['R', 'held', 0.17]], assassin: [['R', 'held', 0.095], ['L', 'heldL', 0.095]] };
+const MODELLED: Partial<Record<string, [side: 'L' | 'R', name: string, reach: number, core?: number][]>> = { thragmor: [['R', 'held', 0.17]], assassin: [['R', 'held', 0.095], ['L', 'heldL', 0.095]], midnight: [['R', 'held', 0.11, 0.021]] };
 
 /** Hero weapons that go against the thumb in the source pose, such as a sword held point down. */
 const TURNED = new Set(['wyrm', 'swordsman', 'assassin', 'thragmor']);
 /** Bone, and how far along the shaft another hand takes hold, from the end behind the grip; null keeps the owner's hold. */
-const ARMS: Partial<Record<string, [bone: string, hold: number | null]>> = { swordsman: ['blade', 0.13], maiden: ['bow', null], fenwillow: ['held', 0.45], exorcist: ['held', 0.42], assassin: ['held', null], paladin: ['held', 0.3], thragmor: ['held', 0.3], durnhelm: ['held', 0.45], wyrm: ['held', 0.12], nyxarion: ['held', 0.3] };
+const ARMS: Partial<Record<string, [bone: string, hold: number | null]>> = { swordsman: ['blade', 0.13], maiden: ['bow', null], fenwillow: ['held', 0.45], exorcist: ['held', 0.42], assassin: ['held', null], paladin: ['held', 0.3], thragmor: ['held', 0.3], durnhelm: ['held', 0.45], wyrm: ['held', 0.12], nyxarion: ['held', 0.3], midnight: ['held', 0.16] };
 
 /** Copies a hero's weapon into a file of its own: origin in the palm, +Y towards the head, edge along +Z, metres. */
 async function forge(doc: Document, id: string, scale: number): Promise<void> {
@@ -208,6 +219,12 @@ async function forge(doc: Document, id: string, scale: number): Promise<void> {
     v.fromArray(place, i * 3).applyMatrix4(frame).multiplyScalar(scale).toArray(place, i * 3);
     v.fromArray(normal, i * 3).transformDirection(frame).toArray(normal, i * 3);
   }
+  // The hilt was modelled only where the fist leaves it bare.
+  if (id === 'midnight') {
+    const first = place.length / 3, last = Array.from({ length: n }, (_, i) => i).reduce((a, b) => (place[b * 3 + 1] < place[a * 3 + 1] ? b : a)), sides = 10, radius = 0.0135;
+    for (const y of [-0.16, 0.06]) for (let k = 0; k < sides; k++) { const a = (k / sides) * Math.PI * 2; place.push(Math.cos(a) * radius, y, Math.sin(a) * radius); normal.push(Math.cos(a), 0, Math.sin(a)); uv.push(uv[last * 2], uv[last * 2 + 1]); }
+    for (let k = 0; k < sides; k++) { const a = first + k, b = first + ((k + 1) % sides); index.push(a, a + sides, b, b, a + sides, b + sides); }
+  }
   const out = cloneDocument(doc), root = out.getRoot(), buffer = root.listBuffers()[0], mesh = root.listMeshes()[which], own = mesh.listPrimitives()[0], accessor = (type: 'VEC3' | 'VEC2', array: number[]) => out.createAccessor().setType(type).setArray(Float32Array.from(array)).setBuffer(buffer);
   for (const key of own.listSemantics()) own.setAttribute(key, null);
   own.setAttribute('POSITION', accessor('VEC3', place)).setAttribute('NORMAL', accessor('VEC3', normal)).setAttribute('TEXCOORD_0', accessor('VEC2', uv)).setIndices(out.createAccessor().setType('SCALAR').setArray(Uint32Array.from(index)).setBuffer(buffer));
@@ -232,7 +249,7 @@ async function forge(doc: Document, id: string, scale: number): Promise<void> {
 const wanted = (id: string) => !only.length || only.includes(id);
 for (const { id, scale } of HEROES.filter((h) => h.id !== 'fox' && wanted(h.id))) {
   const full = await io.read(`${SRC}/${id}.glb`);
-  for (const [side, name, reach] of MODELLED[id] ?? []) split(full, side, name, reach);
+  for (const [side, name, reach, core] of MODELLED[id] ?? []) split(full, side, name, reach, core);
   if (ARMS[id]) await forge(full, id, scale ?? 1);
   const lite = cloneDocument(full);
   await full.transform(textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [2048, 2048], quality: 86 }));

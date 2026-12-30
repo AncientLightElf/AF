@@ -19,6 +19,7 @@ export const ARMS: readonly Arm[] = [
   { id: 'paladin', name: 'Kapak suci', kind: 'axe', tip: 0.88 },
   { id: 'thragmor', name: 'Kapak tulang', kind: 'axe', tip: 0.88 },
   { id: 'nyxarion', name: 'Sabit gerhana', kind: 'axe', tip: 0.98 },
+  { id: 'midnight', name: 'Pedang malam', kind: 'sword', tip: 1.16 },
   { id: 'none', name: 'Tangan kosong', kind: 'none', tip: 0 },
 ];
 export const arm = (id: ArmId): Arm => ARMS.find((a) => a.id === id)!;
@@ -59,13 +60,13 @@ export function forge(): Group {
 
 /** Clips for each class of weapon, best first; a hero uses the first set known in full. */
 const MOVES: Record<WeaponKind, string[][]> = {
-  sword: [['slash', 'slash2', 'slash3'], ['slash1', 'slash2', 'slash3']],
-  axe: [['cleave', 'cleave2', 'chop'], ['slash', 'slash3', 'slash2'], ['slash1', 'slash3', 'slash2']],
-  club: [['chop', 'cleave', 'bash'], ['slash', 'slash2'], ['slash1', 'slash2']],
-  spear: [['pierce', 'arc', 'twirl'], ['thrust', 'slash', 'spin'], ['thrust', 'slash1', 'slash3']],
-  staff: [['staff1', 'staffspin', 'slash2'], ['slash', 'thrust', 'spin'], ['slash1', 'thrust', 'slash3']],
+  sword: [['slash', 'slash2', 'slash3'], ['slash1', 'slash2', 'slash3'], ['slash', 'strike', 'thrust']],
+  axe: [['cleave', 'cleave2', 'chop'], ['slash', 'slash3', 'slash2'], ['slash1', 'slash3', 'slash2'], ['chop', 'slash', 'strike']],
+  club: [['chop', 'cleave', 'bash'], ['slash', 'slash2'], ['slash1', 'slash2'], ['strike', 'chop']],
+  spear: [['pierce', 'arc', 'twirl'], ['thrust', 'slash', 'spin'], ['thrust', 'slash1', 'slash3'], ['thrust', 'slash', 'strike']],
+  staff: [['staff1', 'staffspin', 'slash2'], ['slash', 'thrust', 'spin'], ['slash1', 'thrust', 'slash3'], ['slash', 'thrust', 'strike']],
   bow: [['shoot']],
-  none: [['jab', 'cross', 'kick1'], ['claw1', 'claw2', 'claw3'], ['hex1', 'hex2', 'wide'], ['kick2', 'flipkick'], ['thrust', 'spin'], ['thrust', 'slash2']],
+  none: [['jab', 'cross', 'kick1'], ['claw1', 'claw2', 'claw3'], ['hex1', 'hex2', 'wide'], ['kick2', 'flipkick'], ['jab', 'cross', 'strike'], ['thrust', 'spin'], ['thrust', 'slash2']],
 };
 const REACH: Record<WeaponKind, Pick<Stance, 'lunge' | 'speed' | 'cut'>> = {
   sword: { lunge: 2.2, speed: 1.12, cut: [0.24, 0.62] }, axe: { lunge: 1.6, speed: 0.96, cut: [0.3, 0.66] }, club: { lunge: 1.6, speed: 1, cut: [0.3, 0.66] },

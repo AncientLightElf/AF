@@ -1,7 +1,7 @@
 /** Photographs the heroes on the main screen of a running dev server: node tools/portraits/shoot.cjs http://localhost:5173 [ids…] */
 const { chromium } = require('playwright'), sharp = require('sharp'), path = require('node:path');
 const [, , url, ...only] = process.argv, out = path.join(__dirname, '../../public/assets/portraits');
-const ids = only.length ? only : ['fox', 'swordsman', 'maiden', 'fenwillow', 'shirayume', 'exorcist', 'assassin', 'morvessa', 'paladin', 'thragmor', 'durnhelm', 'wyrm', 'nyxarion'];
+const ids = only.length ? only : ['fox', 'swordsman', 'maiden', 'fenwillow', 'shirayume', 'exorcist', 'assassin', 'morvessa', 'paladin', 'thragmor', 'durnhelm', 'wyrm', 'nyxarion', 'azure', 'midnight', 'mirror', 'shadow', 'saint'];
 (async () => {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const page = await browser.newPage({ viewport: { width: 1200, height: 1000 } });

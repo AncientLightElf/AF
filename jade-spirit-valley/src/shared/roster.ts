@@ -1,4 +1,4 @@
-export type HeroId = 'fox' | 'swordsman' | 'maiden' | 'fenwillow' | 'shirayume' | 'exorcist' | 'assassin' | 'morvessa' | 'paladin' | 'thragmor' | 'durnhelm' | 'wyrm' | 'nyxarion';
+export type HeroId = 'fox' | 'swordsman' | 'maiden' | 'fenwillow' | 'shirayume' | 'exorcist' | 'assassin' | 'morvessa' | 'paladin' | 'thragmor' | 'durnhelm' | 'wyrm' | 'nyxarion' | 'azure' | 'midnight' | 'mirror' | 'shadow' | 'saint';
 export type WeaponKind = 'sword' | 'bow' | 'staff' | 'spear' | 'axe' | 'club' | 'none';
 
 export interface Hero {
@@ -36,5 +36,10 @@ export const HEROES: readonly Hero[] = [
   { id: 'durnhelm', name: 'Durnhelm', role: 'Penjaga lentera', spirit: 0x7dff9a, pace: 0.92, guard: 0.2, weapon: 'staff', carrier: ['held'], combo: ['cleave', 'hex1', 'cleave2'], cast: 'raise', greet: ['raise', 'guard'] },
   { id: 'wyrm', name: 'Ksatria Wyrm', role: 'Ksatria gelap', spirit: 0xff2424, guard: 0.15, weapon: 'sword', carrier: ['held'], combo: ['cleave', 'cleave2', 'spin.001'], cast: 'raise', greet: ['guard', 'roar'] },
   { id: 'nyxarion', name: 'Nyxarion', role: 'Pencabut nyawa', spirit: 0x9a4dff, scale: 0.82, guard: 0.05, weapon: 'axe', carrier: ['held'], combo: ['cleave', 'cleave2', 'spin.001'], cast: 'raise', greet: ['raise', 'roar'] },
+  { id: 'azure', name: 'Murid Biru', role: 'Murid sekte', spirit: 0x6fd8ff, pace: 1.05, weapon: 'none', combo: ['jab', 'cross', 'strike'], cast: 'cross', greet: ['salute', 'wave'] },
+  { id: 'midnight', name: 'Pedang Tengah Malam', role: 'Pendekar malam', spirit: 0x5a7dff, pace: 1.08, weapon: 'sword', carrier: ['held'], combo: ['slash', 'strike', 'thrust'], cast: 'cross', greet: ['salute', 'guard'] },
+  { id: 'mirror', name: 'Resi Cermin', role: 'Resi bertanduk', spirit: 0xbfe8ff, guard: 0.1, weapon: 'none', combo: ['jab', 'strike', 'cross'], cast: 'cross', greet: ['salute', 'wave'] },
+  { id: 'shadow', name: 'Raja Pedang Bayangan', role: 'Raja pedang', spirit: 0x9a3cff, guard: 0.12, weapon: 'none', combo: ['slash', 'strike', 'thrust'], cast: 'cross', greet: ['guard', 'salute'] },
+  { id: 'saint', name: 'Pendekar Suci Kelana', role: 'Pengembara', spirit: 0x7be08a, pace: 1.04, weapon: 'none', combo: ['jab', 'cross', 'chop'], cast: 'cross', greet: ['salute', 'wave'] },
 ];
 export const hero = (id: HeroId): Hero => HEROES.find((h) => h.id === id)!;
