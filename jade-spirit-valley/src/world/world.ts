@@ -207,7 +207,7 @@ export class World {
   }
 
   private placeSteps(): void {
-    const { geometry } = bakeGeometry(this.assets.models.slab.scene, 'slab_lod0');
+    const { geometry } = bakeGeometry(this.assets.models.slab.scene, this.quality.treeDensity < 0.6 ? 'slab_lod1' : 'slab_lod0');
     const matrices: Matrix4[] = [];
     const line = PAVILION_TRAIL.map((p) => new Vector3(...p));
     let carry = 0;
@@ -270,7 +270,7 @@ export class World {
     }));
   }
   private pines?: PlantLod[][];
-  private pineLods() { return (this.pines ??= ['pine_a', 'pine_b', 'pine_c', 'pine_d'].map((n) => this.plantLods('pines', n))); }
+  pineLods() { return (this.pines ??= ['pine_a', 'pine_b', 'pine_c', 'pine_d'].map((n) => this.plantLods('pines', n))); }
 
   private placePlants(): void {
     const pines = this.pineLods(), density = this.quality.treeDensity, rnd = this.rnd;

@@ -32,8 +32,13 @@ Menu ada di satu bar bawah. **Data job** menampilkan sheet JOB; **Jelajahi** mem
 | 1–9 / T | ikon senjata | Pilih senjata / senjata berikutnya |
 | X | Meditasi | Meditasi |
 | G, L | Gaya | Gaya khas karakter |
+| M | peta bulat | Peta lembah dan pindah tempat |
 
-Ada 13 karakter dan 11 senjata yang bisa dipakai siapa saja (atau tangan kosong). Pilihan tersimpan per karakter.
+Tempat utama: Danau Giok, Telaga Kura-kura, Kampung Terasering, Gerbang Purba (portalnya membuka peta), dan Puncak Kembar. Penghuninya diam, berjalan, atau terbang di `src/world/folk.ts` dan menyapa kalau didekati.
+
+**Cek aset** menampilkan semua model dengan jumlah segitiga, rig, animasi, material, dan catatan perbaikan; lihat `ASSETS.md`.
+
+Ada 18 karakter dan 12 senjata yang bisa dipakai siapa saja (atau tangan kosong). Pilihan tersimpan per karakter.
 
 Di layar utama, geser untuk memutar karakter 360°, cubit atau scroll untuk mendekat ke wajah, dan ketuk untuk menyapa: ia tertawa atau malu dengan suara Jepang (VOICEVOX, kredit lengkap di `ASSETS.md`).
 
@@ -55,10 +60,12 @@ Lalu commit `index.html`, `play/`, dan push. Alamat lama `/valley/` mengalihkan 
 src/
   main.ts            bootstrap, loop, layar jeda
   jobs/              data job dari Google Sheet dan tabelnya
-  ui/                gambar layar muat dan ikon
+  ui/                peta, pemilih karakter dan senjata, suara, ikon
+  inspect/           layar Cek aset
+  game/              barang, bahan, dan bangunan untuk mode bertahan hidup (belum tersambung)
   core/              pemuatan aset, input, sentuh, pengaturan, pengatur FPS
   shared/            layout dunia dan noise, dipakai runtime dan tools/bake
-  world/             terrain, air, langit, rumput, vegetasi, penempatan objek
+  world/             terrain, air, langit, rumput, vegetasi, tempat-tempat, penghuni
   player/            gerak, animasi, pedang, ekspresi, kamera third-person
   physics/           heightfield, BVH mesh, silinder batang pohon
   render/            material, atmosfer, post-processing

@@ -13,13 +13,17 @@ import { installFog } from './render/atmosphere.ts';
 import { Backdrop } from './render/backdrop.ts';
 import { Pipeline } from './render/pipeline.ts';
 import { time } from './render/surface.ts';
+import type { Inspector } from './inspect/panel.ts';
 import { JobBook } from './jobs/book.ts';
 import { JobPanel } from './jobs/panel.ts';
+import { PORTAL_AT, type Place } from './shared/layout.ts';
 import { hero, type HeroId } from './shared/roster.ts';
 import { ArmPicker } from './ui/arms.ts';
+import { Chart } from './ui/chart.ts';
 import { HeroPicker } from './ui/heroes.ts';
 import { Turntable } from './ui/turntable.ts';
 import { Voice, type Line } from './ui/voice.ts';
+import { Folk } from './world/folk.ts';
 import { Landmarks } from './world/landmarks.ts';
 import { World } from './world/world.ts';
 import '@fontsource-variable/plus-jakarta-sans/wght.css';
@@ -34,6 +38,14 @@ async function start(): Promise<void> {
   element('open-jobs').addEventListener('click', () => panel.open());
   element('open-settings').addEventListener('click', () => dialog.showModal());
   element('open-help').addEventListener('click', () => help.showModal());
+  let inspector: Inspector | null = null, arrived: () => void = () => undefined;
+  const valleyReady = new Promise<void>((done) => { arrived = done; }), check = element('open-inspect'), bench = element<HTMLDialogElement>('inspect');
+  check.addEventListener('click', async () => {
+    const label = check.querySelector('span')!;
+    label.textContent = 'Memuat…';
+    try { inspector ??= new (await import('./inspect/panel.ts')).Inspector(bench, () => valleyReady.then(() => world.assets)); inspector.open(); label.textContent = 'Cek aset'; }
+    catch (error) { console.error(error); label.textContent = 'Coba lagi'; }
+  });
   let pick: (id: HeroId, spoken?: boolean) => void = () => undefined;
   const picker = new HeroPicker(element('heroes'), title, (id) => pick(id, true));
   picker.show(settings.hero);
@@ -65,7 +77,8 @@ async function start(): Promise<void> {
   scene.add(backdrop);
   const input = new Input(canvas), rig = new ThirdPersonCamera(camera, world.collision), table = new Turntable(canvas, player, rig), pipeline = new Pipeline(renderer, quality, stage.noise);
 
-  let stale = false;
+  let stale = false, landmarks: Landmarks | null = null, folk: Folk | null = null;
+  const talk = element('talk'), spot = new Vector3();
   const grasp = new Grasp(), rack = new ArmPicker(element('arm'), (id) => void equip(id));
   const equip = async (id: ArmId, keep = true) => {
     const { body } = player;
@@ -111,6 +124,7 @@ async function start(): Promise<void> {
     rim.intensity = 1.2 * studio;
     world.update(camera, rig.forward, player.position);
     landmarks?.update();
+    if (input.enabled) { folk?.update(dt, player.position); guide(); }
     pipeline.render(scene, camera, dt);
   };
   const refit = () => { fit(pacer.scale); pipeline.resize(); stale = true; };
@@ -126,7 +140,24 @@ async function start(): Promise<void> {
   bindSettings(dialog, settings, () => { pacer.reset(); refit(); meter.hidden = !settings.meter; });
   meter.hidden = !settings.meter;
   // The settings stay out of this, so changes show behind them.
-  const covered = () => jobs.open || help.open;
+  const covered = () => jobs.open || help.open || bench.open || chart.shown;
+
+  const mini = element('minimap'), chart = new Chart(mini, element<HTMLDialogElement>('map'));
+  chart.onOpen = () => { input.release(); input.enabled = false; if (input.locked) document.exitPointerLock(); };
+  chart.onClose = () => { if (portrait) return; input.enabled = true; if (!touch.active) input.lock(); canvas.focus(); };
+  const travel = async (place: Place) => {
+    veil.classList.add('shut');
+    await new Promise((done) => setTimeout(done, 360));
+    const [x, z, yaw] = place.arrive;
+    player.respawn([x, 0, z]);
+    player.heading = player.face = yaw + Math.PI;
+    rig.yaw = yaw;
+    rig.pitch = 0.02;
+    rig.cut();
+    frame(1 / 60);
+    veil.classList.remove('shut');
+  };
+  chart.onTravel = (place) => void travel(place);
 
   const pause = (paused: boolean) => {
     input.enabled = !paused;
@@ -136,6 +167,8 @@ async function start(): Promise<void> {
     if (paused) { input.release(); player.stop(); }
     if (portrait !== paused) { portrait = paused; pacer.reset(); refit(); }
     touch.shown = !paused;
+    mini.hidden = paused;
+    if (paused) talk.hidden = true;
     screen.hidden = !paused;
     document.body.classList.toggle('playing', !paused);
   };
@@ -152,6 +185,19 @@ async function start(): Promise<void> {
     bubble.hidden = false;
     clearTimeout(silence);
     silence = window.setTimeout(() => { bubble.hidden = true; }, 2800);
+  };
+  /** Map, portal and whoever speaks nearby. */
+  let through = false, said: object | null = null;
+  const guide = () => {
+    chart.update(performance.now(), player.position.x, player.position.z, rig.yaw, folk ? [...folk.actors.values()].map((a) => ({ x: a.position.x, z: a.position.z, folk: !!a.role.says })) : []);
+    if (input.consume('map')) chart.open();
+    const gap = Math.hypot(player.position.x - PORTAL_AT.x, player.position.z - PORTAL_AT.z);
+    if (gap < 1.9 && !through) { through = true; chart.open(); } else if (gap > 5) through = false;
+    const speaker = folk?.speaker ?? null;
+    if (speaker !== said) { said = speaker; if (speaker) { talk.querySelector('b')!.textContent = speaker.name; talk.querySelector('span')!.textContent = speaker.text; } }
+    if (speaker) spot.copy(speaker.at).project(camera);
+    talk.hidden = !speaker || spot.z > 1;
+    if (speaker && !talk.hidden) talk.style.translate = `calc(${Math.max(126, Math.min(innerWidth - 126, (spot.x + 1) * innerWidth / 2)).toFixed(0)}px - 50%) calc(${Math.max(150, Math.min(innerHeight - 60, (1 - spot.y) * innerHeight / 2)).toFixed(0)}px - 100%)`;
   };
   const above = () => {
     head.set(player.position.x, player.position.y + rig.subject.face + 0.19, player.position.z).project(camera);
@@ -213,7 +259,6 @@ async function start(): Promise<void> {
   };
 
   // The valley follows once the hero stands; entering early waits inside the button.
-  let landmarks: Landmarks | null = null;
   let ready = false, waiting = false, failed = false;
   const label = enter.querySelector('span')!, progress = (ratio: number) => { enter.style.setProperty('--done', String(ratio)); if (waiting) label.textContent = `Menyiapkan ${Math.round(ratio * 100)}%`; };
   const go = async () => {
@@ -237,13 +282,16 @@ async function start(): Promise<void> {
       await pipeline.prepare(world.valley, camera, scene);
       player.respawn();
       progress(1);
+      arrived();
       ready = true;
       enter.classList.add('done');
       label.textContent = 'Jelajahi';
       if (waiting) void go();
+      chart.draw(world);
       // The far places fill in while the first steps are taken.
       landmarks = new Landmarks(world);
       await landmarks.build(breathe).catch((error: unknown) => console.error(error));
+      folk = new Folk(world);
     } catch (error) {
       console.error(error);
       failed = true;
@@ -252,7 +300,7 @@ async function start(): Promise<void> {
     }
   };
   enter.addEventListener('click', () => void go());
-  document.addEventListener('pointerlockchange', () => { if (!input.locked) pause(true); });
+  document.addEventListener('pointerlockchange', () => { if (!input.locked && !chart.shown && input.enabled) pause(true); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { voice.hush(); pause(true); } });
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && !covered()) pause(true); });
 
@@ -262,7 +310,7 @@ async function start(): Promise<void> {
   void book.load();
   const settled = prepare();
   if (import.meta.env.DEV) {
-    Object.assign(window, { valley: { equip, grasp, player, rig, world, frame, renderer, input, camera, pause, pacer, settings, table, pipeline, backdrop, settled, go, pick, bodies } });
+    Object.assign(window, { valley: { equip, grasp, player, rig, world, frame, renderer, input, camera, pause, pacer, settings, table, pipeline, backdrop, settled, go, pick, bodies, chart, travel, get folk() { return folk; } } });
     if (new URLSearchParams(location.search).has('manual')) return;
   }
   let shown = 0;

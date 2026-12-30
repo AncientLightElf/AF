@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Jade Spirit Valley</title>
     <link rel="icon" href="./play/avatar-COLMnwj4.webp" />
-    <script type="module" crossorigin src="./play/index-C5DTnMJI.js"></script>
-    <link rel="stylesheet" crossorigin href="./play/index-DYTUZDmR.css">
+    <script type="module" crossorigin src="./play/index-KQmkErX_.js"></script>
+    <link rel="stylesheet" crossorigin href="./play/index-B_uKUhwd.css">
   </head>
   <body>
     <canvas id="view" tabindex="0" aria-label="Karakter. Panah kiri dan kanan untuk memutar."></canvas>
@@ -28,6 +28,7 @@
       <nav aria-label="Menu utama">
         <button id="open-jobs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 14.5h16M10 10v9"/></svg><span>Data job</span></button>
         <button id="enter"><svg viewBox="0 0 48 32" aria-hidden="true"><path d="M3 4c14 3 28 3 42 0v4c-14 2.5-28 2.5-42 0zM9 14h30M14 9v21M34 9v21M24 9v5"/></svg><span>Jelajahi</span><i></i></button>
+        <button id="open-inspect"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span>Cek aset</span></button>
         <button id="open-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M18.4 12.0 21.6 12.0 M16.5 16.5 18.8 18.8 M12.0 18.4 12.0 21.6 M7.5 16.5 5.2 18.8 M5.6 12.0 2.4 12.0 M7.5 7.5 5.2 5.2 M12.0 5.6 12.0 2.4 M16.5 7.5 18.8 5.2"/><circle cx="12" cy="12" r="6.4"/></svg><span>Pengaturan</span></button>
         <button id="open-help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1 .8-1 1.7M12 17h.01"/></svg><span>Bantuan</span></button>
       </nav>
@@ -48,6 +49,8 @@
         <button data-action="jump" aria-label="Lompat"><svg viewBox="0 0 24 24"><path d="M12 19V6M6 11.5 12 5.5l6 6" /></svg></button>
       </div>
     </div>
+    <button id="minimap" hidden aria-label="Buka peta"><canvas></canvas><b aria-hidden="true">U</b><span></span></button>
+    <p id="talk" role="status" hidden><b></b><span></span></p>
     <p id="bubble" role="status" hidden></p>
     <p id="meter" hidden></p>
     <dialog id="settings" aria-labelledby="settings-title">
@@ -76,18 +79,30 @@
       <header><h2 id="jobs-title">Data job</h2><button class="close" aria-label="Tutup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
       <div class="panel-body"></div>
     </dialog>
+    <dialog id="map" aria-labelledby="map-title">
+      <header><h2 id="map-title">Peta lembah</h2><button class="close" aria-label="Tutup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+      <div class="chart"><div class="board"><i class="me" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2 20 21l-8-4.5-8 4.5z"/></svg></i></div></div>
+      <ul class="places"></ul>
+    </dialog>
+    <dialog id="inspect" aria-labelledby="inspect-title">
+      <header><h2 id="inspect-title">Cek aset</h2><button class="close" aria-label="Tutup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+      <div class="bench"></div>
+    </dialog>
     <dialog id="help" aria-labelledby="help-title">
       <form method="dialog">
         <h2 id="help-title">Bantuan</h2>
         <section><h3>Data job</h3><p>Menampilkan semua kolom sheet JOB dari Google Sheet, tanpa mengubahnya. Ketuk satu baris untuk membaca isinya lengkap.</p></section>
         <section><h3>Layar utama</h3><p>Geser untuk memutar karakter ke segala sisi. Cubit atau scroll untuk mendekat ke wajahnya. Ketuk untuk menyapa. Tombol senjata melepas atau mengganti senjata yang dipegang.</p></section>
+        <section><h3>Cek aset</h3><p>Semua karakter, NPC, senjata, tanaman, batu, barang, bangunan, dan material dengan jumlah segitiga, tulang, dan animasinya. Tulis catatan perbaikan, lalu salin semuanya sekaligus.</p></section>
         <section><h3>Menjelajah lembah</h3>
-          <dl class="keys"><div><dt>W A S D</dt><dd>Bergerak</dd></div><div><dt>Mouse</dt><dd>Melihat</dd></div><div><dt>Shift</dt><dd>Sprint</dd></div><div><dt>Spasi</dt><dd>Lompat</dd></div><div><dt>Klik kiri / J</dt><dd>Serang</dd></div><div><dt>Klik kanan / Q</dt><dd>Jurus roh</dd></div><div><dt>1 – 9</dt><dd>Pilih senjata</dd></div><div><dt>T</dt><dd>Senjata berikutnya</dd></div><div><dt>X</dt><dd>Meditasi</dd></div><div><dt>G, L</dt><dd>Gaya khas</dd></div><div><dt>Scroll</dt><dd>Jarak kamera</dd></div><div><dt>Esc</dt><dd>Kembali ke beranda</dd></div></dl>
-          <dl class="gestures"><div><dt>Jempol kiri</dt><dd>Bergerak, dorong jauh untuk sprint</dd></div><div><dt>Geser layar</dt><dd>Melihat</dd></div><div><dt>Cubit</dt><dd>Jarak kamera</dd></div><div><dt>Tombol kanan</dt><dd>Serang, jurus, lompat</dd></div><div><dt>Ikon senjata</dt><dd>Ganti senjata</dd></div><div><dt>Ketuk karakter</dt><dd>Menyapa</dd></div><div><dt>Ikon rumah</dt><dd>Kembali ke beranda</dd></div></dl>
+          <dl class="keys"><div><dt>W A S D</dt><dd>Bergerak</dd></div><div><dt>Mouse</dt><dd>Melihat</dd></div><div><dt>Shift</dt><dd>Sprint</dd></div><div><dt>Spasi</dt><dd>Lompat</dd></div><div><dt>Klik kiri / J</dt><dd>Serang</dd></div><div><dt>Klik kanan / Q</dt><dd>Jurus roh</dd></div><div><dt>M</dt><dd>Peta dan pindah tempat</dd></div><div><dt>1 – 9</dt><dd>Pilih senjata</dd></div><div><dt>T</dt><dd>Senjata berikutnya</dd></div><div><dt>X</dt><dd>Meditasi</dd></div><div><dt>G, L</dt><dd>Gaya khas</dd></div><div><dt>Scroll</dt><dd>Jarak kamera</dd></div><div><dt>Esc</dt><dd>Kembali ke beranda</dd></div></dl>
+          <dl class="gestures"><div><dt>Jempol kiri</dt><dd>Bergerak, dorong jauh untuk sprint</dd></div><div><dt>Geser layar</dt><dd>Melihat</dd></div><div><dt>Cubit</dt><dd>Jarak kamera</dd></div><div><dt>Tombol kanan</dt><dd>Serang, jurus, lompat</dd></div><div><dt>Peta bulat</dt><dd>Buka peta, pindah tempat</dd></div><div><dt>Ikon senjata</dt><dd>Ganti senjata</dd></div><div><dt>Ketuk karakter</dt><dd>Menyapa</dd></div><div><dt>Ikon rumah</dt><dd>Kembali ke beranda</dd></div></dl>
         </section>
         <details><summary>Kredit</summary>
           <p>Suara: VOICEVOX:WhiteCUL, VOICEVOX:玄野武宏, VOICEVOX:春日部つむぎ, VOICEVOX:満別花丸, VOICEVOX:東北イタコ, VOICEVOX:冥鳴ひまり, VOICEVOX:四国めたん, VOICEVOX:波音リツ, VOICEVOX:†聖騎士 紅桜†, VOICEVOX:青山龍星, VOICEVOX:麒ヶ島宗麟, VOICEVOX:後鬼</p>
-          <p>Model (CC BY 4.0, diubah: jumlah segitiga, tekstur, rangka, dan gerakan): <a href="https://sketchfab.com/3d-models/fenwillow-the-meadowlight-wanderer-e71b5a8e823547e981a5b035959be275">Fenwillow</a>, <a href="https://sketchfab.com/3d-models/dragon-nemesis-the-infernal-wyrm-e2d20f8953f244bdb9df97e1b5ae1f1c">Dragon Nemesis</a>, <a href="https://sketchfab.com/3d-models/nyxarion-nemesis-the-violet-eclipse-e6c60be90b8c48b9b8d45b38aa71f9cf">Nyxarion Nemesis</a>, <a href="https://sketchfab.com/3d-models/the-savior-dark-fantasy-paladin-f6d775c421654b1eb4a4fdd8e7c85959">The Savior</a>, dan <a href="https://sketchfab.com/3d-models/shirayume-the-ninefold-wraith-0499422e60064445a83ffd42c43516bc">Shirayume</a> oleh Atahan3D.</p></details>
+          <p>Model (CC BY 4.0, diubah: jumlah segitiga, tekstur, rangka, dan gerakan): <a href="https://sketchfab.com/3d-models/fenwillow-the-meadowlight-wanderer-e71b5a8e823547e981a5b035959be275">Fenwillow</a>, <a href="https://sketchfab.com/3d-models/dragon-nemesis-the-infernal-wyrm-e2d20f8953f244bdb9df97e1b5ae1f1c">Dragon Nemesis</a>, <a href="https://sketchfab.com/3d-models/nyxarion-nemesis-the-violet-eclipse-e6c60be90b8c48b9b8d45b38aa71f9cf">Nyxarion Nemesis</a>, <a href="https://sketchfab.com/3d-models/the-savior-dark-fantasy-paladin-f6d775c421654b1eb4a4fdd8e7c85959">The Savior</a>, dan <a href="https://sketchfab.com/3d-models/shirayume-the-ninefold-wraith-0499422e60064445a83ffd42c43516bc">Shirayume</a> oleh Atahan3D.</p>
+          <p>Murid Biru, Pedang Tengah Malam, Resi Cermin, Raja Pedang Bayangan, Pendekar Suci Kelana, semua NPC, penjaga, makhluk, dan tunggangan selain kuda (CC BY 4.0, diubah: jumlah segitiga, UV, warna, rangka, dan gerakan): <a href="https://github.com/gaojing-ops/xiuxian-clay-models">xiuxian-clay-models</a> oleh gaojing-ops. Kuda roh (CC BY 4.0, diubah: jumlah segitiga dan gerakan): <a href="https://sketchfab.com/3d-models/horse-6d0f9c1ce82f41048a282b6c47a50684">Horse</a> oleh MAXDESIGN-3D.</p>
+          <p>Daun dan kulit pohon: <a href="https://github.com/dgreenheck/ez-tree">ez-tree</a> (MIT) © 2024 Daniel Greenheck. Tekstur batu, kayu, dan tanah: Poly Haven dan ambientCG (CC0).</p></details>
         <button class="gold">Tutup</button>
       </form>
     </dialog>

@@ -11,6 +11,8 @@ Semua aset yang dibutuhkan game sudah ada di `public/assets/`. **Tidak ada yang 
 | `models/` | `flowers.glb` | 3 bunga | `@dgreenheck/ez-tree` (MIT) |
 | `models/` | `mesa_*`, `pillar_a`, `crag_*`, `float_*`, `boulder_*`, `slab` | Tebing, gunung melayang, batu, anak tangga | Dibuat dari signed distance field (`cliffs.ts`) |
 | `models/` | `pavilion.glb`, `bridge.glb` | Paviliun kayu dan jembatan | Geometri dari `architecture.ts`, tekstur Poly Haven / ambientCG (CC0) lewat `aframe-enviropacks` |
+| `models/cast/` | 38 file `<id>.glb` | NPC, penjaga, makhluk, tunggangan; daftar di `src/shared/cast.ts` | `xiuxian-clay-models` oleh gaojing-ops (CC BY 4.0); kuda: "Horse" oleh MAXDESIGN-3D (CC BY 4.0) |
+| `models/realm/` | `arch` `flora` `rocks` `props` | Rumah, pagoda, gapura, lentera; maple, bonsai, ek; pilar batu, tebing, pulau; singa dan pedupaan. Node `<nama>_<bahan>_lod0/1` | Bentuk prosedural; tekstur Poly Haven dan ambientCG (CC0), daun `ez-tree` (MIT) |
 | `textures/` | `grass` `moss` `dirt` `rock` `lichen` (`_color`, `_normal`) | PBR terrain, 1K | Poly Haven (CC0) dan `ez-tree` (MIT) |
 | `textures/` | `menu_backdrop.webp` | Latar layar utama | Potongan pemandangan dari gambar pemilik proyek (`reference/night-*.webp`), disusun `backdrop.ts` |
 | `textures/` | `water_normal.png`, `noise.png` | Riak air, noise | `textures.ts` |
@@ -75,6 +77,14 @@ Setelah mengubah `src/shared/layout.ts` (sungai, jalur, posisi danau), jalankan:
 ```bash
 npm run bake:terrain
 ```
+
+## Cek dan perbaiki aset
+
+Tombol **Cek aset** di layar utama membuka semua aset dengan jumlah segitiga, titik, tulang, animasi, material, dan ukuran tekstur, plus temuan otomatis dan catatan perbaikan. Angka di daftarnya berasal dari `src/inspect/inventory.json`, yang diperbarui `npm run inventory` (otomatis saat build).
+
+- Mengganti satu NPC: taruh `public/assets/models/cast/<id>.glb`, menghadap +Z, kaki di y=0, satuan meter, dengan klip `idle` dan `walk` (terbang: `fly`).
+- Menambah NPC: tambah baris di `src/shared/cast.ts` dan tempatnya di `ROLES` pada `src/world/folk.ts`.
+- Mengolah ulang dari paket sumber: `npm run bake:realms -- <folder paket> <folder kerja>` dan `npm run bake:landmarks -- <folder file lama>`.
 
 ## Karakter dan senjata
 

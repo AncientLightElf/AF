@@ -38,6 +38,18 @@ const COLUMNS: { x: number; z: number; r: number; h: number; broken?: boolean; l
   { x: SUMMIT.x - 7.5, z: SUMMIT.z + 6.5, r: 1.5, h: 15, lean: [0.03, 0, 0.17] }, { x: SUMMIT.x - 3.5, z: SUMMIT.z - 8, r: 1.4, h: 13, lean: [-0.02, 0, -0.14] },
 ];
 
+/** One leaf cluster in `keep`, grown to cover for the others; enough from afar. */
+function thinned(source: BufferGeometry, keep: number): BufferGeometry {
+  const index = source.index!.array, p = source.getAttribute('position'), group = Int32Array.from({ length: p.count }, (_, i) => i), root = (i: number): number => { while (group[i] !== i) i = group[i] = group[group[i]]; return i; };
+  for (let i = 0; i < index.length; i += 3) for (const k of [1, 2]) group[root(index[i + k])] = root(index[i]);
+  const order = new Map<number, number>(), middle = new Map<number, [Vector3, number]>(), kept: number[] = [], v = new Vector3();
+  for (let i = 0; i < index.length; i += 3) { const r = root(index[i]); if (!order.has(r)) order.set(r, order.size); if (order.get(r)! % keep === 0) kept.push(index[i], index[i + 1], index[i + 2]); }
+  for (let i = 0; i < p.count; i++) { const m = middle.get(root(i)) ?? [new Vector3(), 0]; m[0].add(v.fromBufferAttribute(p, i)); m[1]++; middle.set(root(i), m); }
+  const out = source.clone(), q = out.getAttribute('position'), grow = Math.sqrt(keep) * 0.95;
+  for (let i = 0; i < q.count; i++) { const [sum, n] = middle.get(root(i))!, c = sum.clone().divideScalar(n); v.fromBufferAttribute(q, i).sub(c).multiplyScalar(grow).add(c); q.setXYZ(i, v.x, v.y, v.z); }
+  return out.setIndex(kept);
+}
+
 /** The turtle lake, the rice village with its temple gate and the twin summit. They arrive after the valley is open. */
 export class Landmarks {
   readonly group = new Group();
@@ -81,7 +93,7 @@ export class Landmarks {
       stand(items, shapes, 40);
       for (const { x, y, z, yaw, scale } of items) trees.push(...world.scatterOnMesh(shapes[1], compose(x, y, z, yaw, scale), Math.round(40 * q), 0.7));
     }
-    const pine = this.tree(flora, 'pineC', 0.6), maple = this.tree(flora, 'mapleB', 1);
+    const pine = world.pineLods()[2].slice(1), maple = this.tree(flora, 'mapleB', 1);
     world.plants.addSpecies(pine, trees.filter((_, i) => i % 5), 8);
     world.plants.addSpecies(maple, trees.filter((_, i) => i % 5 === 0).map((t) => ({ ...t, tint: undefined })), 7);
   }
@@ -90,7 +102,7 @@ export class Landmarks {
   private placeBoulders(): void {
     const { world } = this, { models } = world.assets, material = this.stone(0.55, [1.02, 0.94, 0.82]), items: Record<'boulder_a' | 'boulder_c', Placement[]> = { boulder_a: [], boulder_c: [] };
     for (const [x, z, scale] of [[-176, 24, 2.2], [-172, 31, 1.4], [-191, 29.5, 1.1], [-214, 88, 2.6], [-187, 95, 2.1], [-181, 97, 1.3], [-222, 80, 1.8], [-168, 88, 2.4], [-226, 60, 2.2], [-158, 62, 1.6], [104, 52, 2.6], [100, 58, 1.8], [110, 44, 2.2], [126, 104, 1.5],
-      [129, 113, 1.2], [148, 112, 1.7], [151, 110.5, 1.2], [166, 111, 1.9], [170, 109, 1.3], [184, 112, 2.1], [182, 70, 1.8], [200, 66, 2.2], [158, 134, 1.8], [196, 107, 1.7], [193, -108, 1.9], [196, -131, 2.3], [219, -126, 1.4], [186, -92, 2.4], [154, -92, 2.2], [143, -108, 1.6]] as const) {
+      [129, 113, 1.2], [148, 112, 1.7], [151, 110.5, 1.2], [166, 111, 1.9], [170, 109, 1.3], [184, 112, 2.1], [182, 70, 1.8], [200, 66, 2.2], [158, 134, 1.8], [196, 107, 1.7], [184, -117, 1.9], [196, -131, 2.3], [219, -126, 1.4], [186, -92, 2.4], [154, -92, 2.2], [143, -108, 1.6]] as const) {
       const y = world.ground.height(x, z);
       items[items.boulder_a.length > items.boulder_c.length ? 'boulder_c' : 'boulder_a'].push({ x, y: y + scale * 0.12, z, yaw: (x * 1.7) % 6.28, scale });
       world.collision.addTrunk({ x, z, y: y - scale * 0.5, radius: scale * 0.85, height: scale * 1.2, top: true });
@@ -100,17 +112,18 @@ export class Landmarks {
 
   private leaves = new Map<Material, MeshStandardMaterial>();
   private tree(flora: Object3D, name: string, sway: number): PlantLod[] {
-    return [this.world.quality.treeLod[0] * 1.5, 700].map((maxDistance, l) => ({
-      maxDistance, shadow: true,
+    const near = this.world.quality.treeLod[0];
+    return [near * 1.5, near * 4.5, 700].map((maxDistance, l) => ({
+      maxDistance, shadow: l < 2,
       parts: (['wood', 'leaf'] as const).map((part) => {
-        const { geometry, material } = bakeGeometry(flora, `${name}_${part}_lod${l}`), source = material as MeshStandardMaterial;
+        const { geometry, material } = bakeGeometry(flora, `${name}_${part}_lod${Math.min(l, 1)}`), source = material as MeshStandardMaterial;
         let own = this.leaves.get(source);
         if (!own) { own = part === 'leaf' ? foliageMaterial(source, sway) : Object.assign(source.clone(), { vertexColors: false }); this.leaves.set(source, own); }
         // These files keep wind data in the colours; leaves only need to know how thin they are.
         const n = geometry.getAttribute('position').count, shade = new Float32Array(n * 3), y = geometry.getAttribute('position');
         for (let i = 0; i < n; i++) shade.fill(0.72 + 0.34 * Math.min(1, Math.max(0, y.getY(i) / 9)), i * 3, i * 3 + 3);
         geometry.setAttribute('color', new BufferAttribute(shade, 3));
-        return { geometry, material: own };
+        return { geometry: l === 2 && part === 'leaf' ? thinned(geometry, 4) : geometry, material: own };
       }),
     }));
   }

@@ -8,8 +8,9 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "build:pages": "tsc --noEmit && node -e \"fs.rmSync('../play', { recursive: true, force: true })\" && vite build --mode pages",
+    "build": "npm run inventory && tsc --noEmit && vite build",
+    "inventory": "node tools/bake/inventory.ts",
+    "build:pages": "npm run inventory && tsc --noEmit && node -e \"fs.rmSync('../play', { recursive: true, force: true })\" && vite build --mode pages",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "bake": "npm run bake:terrain && npm run bake:cliffs && npm run bake:trees && npm run bake:architecture && npm run bake:fox && npm run bake:textures && npm run bake:backdrop",
@@ -21,7 +22,9 @@
     "bake:sources": "bash tools/bake/fetch-sources.sh",
     "bake:fox": "node tools/bake/fox.ts && LITE=1 node tools/bake/fox.ts",
     "bake:backdrop": "node tools/bake/backdrop.ts",
-    "bake:cast": "node tools/bake/cast.ts"
+    "bake:cast": "node tools/bake/cast.ts",
+    "bake:realms": "node tools/bake/realms.ts",
+    "bake:landmarks": "node tools/bake/landmarks.ts"
   },
   "dependencies": {
     "three": "^0.188.0",

@@ -220,51 +220,53 @@ export class Nodes {
     }
   }
 
-  private rocks = new Map<string, BufferGeometry>();
-  private look(k: Kind): PlantLod[] {
-    const s = new Sculpt(k.id.length * 53 + k.hp), far = k.stuff === 'stone' ? 260 : k.id === 'bamboo' ? 220 : k.stuff === 'soil' ? 90 : 48, parts: PlantLod['parts'] = [];
-    const clear = ['crystal', 'spiritstone', 'firecrystal', 'northernice', 'ancientjade', 'divinecrystal'].includes(k.id);
-    if (k.stuff === 'stone') {
-      const name: ModelName = k.hp % 200 ? 'boulder_c' : 'boulder_b';
-      let g = this.rocks.get(name);
-      if (!g) { g = bakeGeometry(this.assets.models[name].scene, `${name}_lod1`).geometry; this.rocks.set(name, g); }
-      const base = g.clone().scale(clear ? 1.05 : 1.25, clear ? 0.5 : 1.15, clear ? 1.05 : 1.25), pos = base.getAttribute('position'), nor = base.getAttribute('normal');
-      parts.push({ geometry: base, material: rockMaterial(this.assets, 0.15) });
-      const p = new Vector3(), n = new Vector3();
-      // Ore shows where the rock faces out and up.
-      for (let i = 0, put = 0; i < 400 && put < (clear ? 9 : 26); i++) {
-        const v = Math.floor(this.rnd() * pos.count);
-        p.fromBufferAttribute(pos, v); n.fromBufferAttribute(nor, v);
-        if (n.y < (clear ? 0.35 : -0.1) || p.y < -0.05) continue;
-        const [x, y, z] = p.toArray(), turn = [Math.atan2(n.z, Math.max(0.3, n.y)) * 0.8, 0, -Math.atan2(n.x, Math.max(0.3, n.y)) * 0.8] as const, size = this.rnd();
-        if (k.id === 'boneshard') s.link('stone', k.color, [x, y - 0.1, z], [x + n.x * 0.5, y + 0.35 + size * 0.35, z + n.z * 0.5], 0.06, 0.02);
-        else if (clear) s.crystal(k.color, 0.07 + size * 0.09, 0.4 + size * 0.75, [x * 0.8, y - 0.08, z * 0.8], turn, 'gem');
-        else if (k.id === 'obsidian') s.crystal('#2c2238', 0.09 + size * 0.08, 0.35 + size * 0.5, [x, y - 0.1, z], turn, 'metal');
-        else s.chunk(k.id === 'coal' ? 'stone' : k.tier >= 6 ? 'glow' : 'metal', k.color, 0.055 + size * 0.075, [x, y, z], [1, 0.8, 1], 0);
-        put++;
-      }
-    } else switch (k.id) {
-      case 'bamboo': for (let i = 0; i < 4; i++) {
-        const a = i * 1.7, r = 0.12 + i * 0.07, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 4.6 + this.rnd() * 1.8, lx = (this.rnd() - 0.5) * 0.9, lz = (this.rnd() - 0.5) * 0.9;
-        for (let j = 0; j < 8; j++) { const t = j / 8, u = (j + 1) / 8, bend = (v: number) => [x + lx * v * v, h * v, z + lz * v * v] as const; s.link('wood', j % 2 ? '#86a648' : '#93b254', bend(t), bend(u), 0.042 - t * 0.02, 0.041 - u * 0.02, 6); }
-        for (let j = 0; j < 26; j++) { const v = 0.42 + this.rnd() * 0.58, b = this.rnd() * 6.283, l = 0.28 + this.rnd() * 0.3; s.plate('cloth', j % 3 ? '#6f9c3a' : '#8fbb4c', [[0, 0], [0.028, l * 0.35], [0, l], [-0.028, l * 0.35]], 0.004, [x + lx * v * v, h * v, z + lz * v * v], [1.1 + this.rnd() * 0.9, b, 0], 0.001); }
-      } break;
-      case 'clay': case 'sand': s.lathe('stone', k.color, [[0.85, -0.12], [0.66, 0.06], [0.42, 0.2], [0.18, 0.29], [0, 0.31]], undefined, 14); for (let i = 0; i < 6; i++) s.chunk('stone', k.color, 0.09, [Math.cos(i * 1.1) * 0.6, 0.06, Math.sin(i * 1.1) * 0.6], [1, 0.6, 1]); break;
-      case 'fallenbranch': s.link('wood', k.color, [-0.5, 0.03, 0], [0.45, 0.05, 0.1], 0.028, 0.014).link('wood', k.color, [0, 0.04, 0.04], [0.3, 0.12, -0.26], 0.016, 0.006).link('wood', k.color, [-0.2, 0.04, 0.03], [0.05, 0.13, 0.3], 0.014, 0.005); break;
-      case 'driftwood': s.tube('wood', '#b9a78a', [[-0.6, 0.05, 0], [-0.1, 0.1, 0.09], [0.6, 0.06, -0.05]], 0.075).link('wood', '#b9a78a', [0.1, 0.1, 0.05], [0.4, 0.34, 0.24], 0.04, 0.012); break;
-      case 'pebble': s.chunk('stone', '#9da2a8', 0.12, [0, 0.05, 0], [1.1, 0.7, 0.9]).chunk('stone', '#868b92', 0.08, [0.16, 0.03, 0.07], [1, 0.7, 1]); break;
-      case 'tallgrass': case 'reed': for (let i = 0; i < 26; i++) { const a = this.rnd() * 6.283, r = this.rnd() * 0.16, h = (k.id === 'reed' ? 1.05 : 0.62) * (0.7 + this.rnd() * 0.5); s.plate('cloth', i % 3 ? k.color : '#c5cf7a', [[-0.011, 0], [0.011, 0], [0.007, h * 0.6], [0, h]], 0.003, [Math.cos(a) * r, 0, Math.sin(a) * r], [0.12 + this.rnd() * 0.36, a, 0], 0.001); if (i % 4 === 0) s.ball('cloth', k.id === 'reed' ? '#7a5230' : '#e6d68a', 0.02, [Math.cos(a) * r + Math.sin(a) * h * 0.2, h * 0.93, Math.sin(a) * r + Math.cos(a) * h * 0.2], [0.8, 3, 0.8]); } break;
-      case 'herb': for (let i = 0; i < 11; i++) { const a = i * 2.4, l = 0.16 + (i % 3) * 0.05; s.plate('cloth', i % 2 ? '#3f9a4f' : '#6cc777', [[0, 0], [0.05, l * 0.5], [0.03, l * 0.85], [0, l * 1.2], [-0.03, l * 0.85], [-0.05, l * 0.5]], 0.005, [Math.sin(a) * 0.02, 0.01, Math.cos(a) * 0.02], [0.45 + (i % 4) * 0.2, a, 0], 0.001); } for (let i = 0; i < 4; i++) s.link('cloth', '#6cc777', [0, 0.05, 0], [Math.cos(i * 1.6) * 0.06, 0.32, Math.sin(i * 1.6) * 0.06], 0.005, 0.003, 4).ball('glow', '#8affb0', 0.014, [Math.cos(i * 1.6) * 0.06, 0.33, Math.sin(i * 1.6) * 0.06]); break;
-      case 'mushroom': for (const [x, z, q] of [[0, 0, 1.6], [0.14, 0.05, 1.1], [-0.09, 0.11, 0.95], [0.03, -0.14, 0.8]]) s.rod('cloth', '#efe3cc', 0.02 * q, 0.016 * q, 0.1 * q, [x, 0.05 * q, z]).lathe('cloth', k.color, [[0, 0.06 * q], [0.035 * q, 0.05 * q], [0.06 * q, 0.012 * q], [0.055 * q, 0], [0, 0.008 * q]], [x, 0.08 * q, z]); break;
-      case 'shell': for (let i = 0; i < 7; i++) { const a = (i / 6 - 0.5) * 1.9; s.link('stone', i % 2 ? k.color : '#fbe6da', [0, 0.02, 0.07], [Math.sin(a) * 0.12, 0.05, 0.07 - Math.cos(a) * 0.14], 0.009, 0.023, 6); } break;
-      case 'lotus':
-        for (const [x, z, q] of [[0, 0, 1], [0.55, 0.25, 0.75], [-0.4, 0.45, 0.65]]) s.add('cloth', '#3f8f56', new Sculpt().rod('cloth', '#3f8f56', 0.38 * q, 0.4 * q, 0.015, undefined, undefined, 20).build().geometry, [x, 0, z]);
-        for (const [n, tilt, q] of [[9, 1.05, 1], [7, 0.6, 0.9], [5, 0.25, 0.75]]) for (let i = 0; i < n; i++) s.plate('cloth', i % 2 ? k.color : '#fbd0e0', [[0, 0], [0.055 * q, 0.1 * q], [0.035 * q, 0.2 * q], [0, 0.25 * q], [-0.035 * q, 0.2 * q], [-0.055 * q, 0.1 * q]], 0.006, [Math.sin((i / n) * 6.283 + q) * 0.03, 0.03, Math.cos((i / n) * 6.283 + q) * 0.03], [tilt, (i / n) * 6.283 + q, 0], 0.001);
-        s.ball('glow', '#ffd968', 0.03, [0, 0.09, 0]); break;
-      case 'artifact': s.lathe('metal', k.color, [[0.1, 0], [0.12, 0.05], [0.05, 0.1], [0.13, 0.22], [0.11, 0.33], [0.07, 0.36]], [0, -0.02, 0]).ring('glow', '#74e0b4', 0.135, 0.008, [0, 0.21, 0], [Math.PI / 2, 0, 0]).chunk('stone', '#8a8d8e', 0.1, [0.2, 0.02, 0.05]);
+  private look(k: Kind): PlantLod[] { return nodeLook(k, this.assets, this.rnd); }
+}
+const rocks = new Map<string, BufferGeometry>();
+/** How a thing to gather looks. */
+export function nodeLook(k: Kind, assets: Assets, rnd: () => number): PlantLod[] {
+  const s = new Sculpt(k.id.length * 53 + k.hp), far = k.stuff === 'stone' ? 260 : k.id === 'bamboo' ? 220 : k.stuff === 'soil' ? 90 : 48, parts: PlantLod['parts'] = [];
+  const clear = ['crystal', 'spiritstone', 'firecrystal', 'northernice', 'ancientjade', 'divinecrystal'].includes(k.id);
+  if (k.stuff === 'stone') {
+    const name: ModelName = k.hp % 200 ? 'boulder_c' : 'boulder_b';
+    let g = rocks.get(name);
+    if (!g) { g = bakeGeometry(assets.models[name].scene, `${name}_lod1`).geometry; rocks.set(name, g); }
+    const base = g.clone().scale(clear ? 1.05 : 1.25, clear ? 0.5 : 1.15, clear ? 1.05 : 1.25), pos = base.getAttribute('position'), nor = base.getAttribute('normal');
+    parts.push({ geometry: base, material: rockMaterial(assets, 0.15) });
+    const p = new Vector3(), n = new Vector3();
+    // Ore shows where the rock faces out and up.
+    for (let i = 0, put = 0; i < 400 && put < (clear ? 9 : 26); i++) {
+      const v = Math.floor(rnd() * pos.count);
+      p.fromBufferAttribute(pos, v); n.fromBufferAttribute(nor, v);
+      if (n.y < (clear ? 0.35 : -0.1) || p.y < -0.05) continue;
+      const [x, y, z] = p.toArray(), turn = [Math.atan2(n.z, Math.max(0.3, n.y)) * 0.8, 0, -Math.atan2(n.x, Math.max(0.3, n.y)) * 0.8] as const, size = rnd();
+      if (k.id === 'boneshard') s.link('stone', k.color, [x, y - 0.1, z], [x + n.x * 0.5, y + 0.35 + size * 0.35, z + n.z * 0.5], 0.06, 0.02);
+      else if (clear) s.crystal(k.color, 0.07 + size * 0.09, 0.4 + size * 0.75, [x * 0.8, y - 0.08, z * 0.8], turn, 'gem');
+      else if (k.id === 'obsidian') s.crystal('#2c2238', 0.09 + size * 0.08, 0.35 + size * 0.5, [x, y - 0.1, z], turn, 'metal');
+      else s.chunk(k.id === 'coal' ? 'stone' : k.tier >= 6 ? 'glow' : 'metal', k.color, 0.055 + size * 0.075, [x, y, z], [1, 0.8, 1], 0);
+      put++;
     }
-    parts.push(...s.split());
-    return [{ parts, maxDistance: far, shadow: hardShadow(k) }];
+  } else switch (k.id) {
+    case 'bamboo': for (let i = 0; i < 4; i++) {
+      const a = i * 1.7, r = 0.12 + i * 0.07, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 4.6 + rnd() * 1.8, lx = (rnd() - 0.5) * 0.9, lz = (rnd() - 0.5) * 0.9;
+      for (let j = 0; j < 8; j++) { const t = j / 8, u = (j + 1) / 8, bend = (v: number) => [x + lx * v * v, h * v, z + lz * v * v] as const; s.link('wood', j % 2 ? '#86a648' : '#93b254', bend(t), bend(u), 0.042 - t * 0.02, 0.041 - u * 0.02, 6); }
+      for (let j = 0; j < 26; j++) { const v = 0.42 + rnd() * 0.58, b = rnd() * 6.283, l = 0.28 + rnd() * 0.3; s.plate('cloth', j % 3 ? '#6f9c3a' : '#8fbb4c', [[0, 0], [0.028, l * 0.35], [0, l], [-0.028, l * 0.35]], 0.004, [x + lx * v * v, h * v, z + lz * v * v], [1.1 + rnd() * 0.9, b, 0], 0.001); }
+    } break;
+    case 'clay': case 'sand': s.lathe('stone', k.color, [[0.85, -0.12], [0.66, 0.06], [0.42, 0.2], [0.18, 0.29], [0, 0.31]], undefined, 14); for (let i = 0; i < 6; i++) s.chunk('stone', k.color, 0.09, [Math.cos(i * 1.1) * 0.6, 0.06, Math.sin(i * 1.1) * 0.6], [1, 0.6, 1]); break;
+    case 'fallenbranch': s.link('wood', k.color, [-0.5, 0.03, 0], [0.45, 0.05, 0.1], 0.028, 0.014).link('wood', k.color, [0, 0.04, 0.04], [0.3, 0.12, -0.26], 0.016, 0.006).link('wood', k.color, [-0.2, 0.04, 0.03], [0.05, 0.13, 0.3], 0.014, 0.005); break;
+    case 'driftwood': s.tube('wood', '#b9a78a', [[-0.6, 0.05, 0], [-0.1, 0.1, 0.09], [0.6, 0.06, -0.05]], 0.075).link('wood', '#b9a78a', [0.1, 0.1, 0.05], [0.4, 0.34, 0.24], 0.04, 0.012); break;
+    case 'pebble': s.chunk('stone', '#9da2a8', 0.12, [0, 0.05, 0], [1.1, 0.7, 0.9]).chunk('stone', '#868b92', 0.08, [0.16, 0.03, 0.07], [1, 0.7, 1]); break;
+    case 'tallgrass': case 'reed': for (let i = 0; i < 26; i++) { const a = rnd() * 6.283, r = rnd() * 0.16, h = (k.id === 'reed' ? 1.05 : 0.62) * (0.7 + rnd() * 0.5); s.plate('cloth', i % 3 ? k.color : '#c5cf7a', [[-0.011, 0], [0.011, 0], [0.007, h * 0.6], [0, h]], 0.003, [Math.cos(a) * r, 0, Math.sin(a) * r], [0.12 + rnd() * 0.36, a, 0], 0.001); if (i % 4 === 0) s.ball('cloth', k.id === 'reed' ? '#7a5230' : '#e6d68a', 0.02, [Math.cos(a) * r + Math.sin(a) * h * 0.2, h * 0.93, Math.sin(a) * r + Math.cos(a) * h * 0.2], [0.8, 3, 0.8]); } break;
+    case 'herb': for (let i = 0; i < 11; i++) { const a = i * 2.4, l = 0.16 + (i % 3) * 0.05; s.plate('cloth', i % 2 ? '#3f9a4f' : '#6cc777', [[0, 0], [0.05, l * 0.5], [0.03, l * 0.85], [0, l * 1.2], [-0.03, l * 0.85], [-0.05, l * 0.5]], 0.005, [Math.sin(a) * 0.02, 0.01, Math.cos(a) * 0.02], [0.45 + (i % 4) * 0.2, a, 0], 0.001); } for (let i = 0; i < 4; i++) s.link('cloth', '#6cc777', [0, 0.05, 0], [Math.cos(i * 1.6) * 0.06, 0.32, Math.sin(i * 1.6) * 0.06], 0.005, 0.003, 4).ball('glow', '#8affb0', 0.014, [Math.cos(i * 1.6) * 0.06, 0.33, Math.sin(i * 1.6) * 0.06]); break;
+    case 'mushroom': for (const [x, z, q] of [[0, 0, 1.6], [0.14, 0.05, 1.1], [-0.09, 0.11, 0.95], [0.03, -0.14, 0.8]]) s.rod('cloth', '#efe3cc', 0.02 * q, 0.016 * q, 0.1 * q, [x, 0.05 * q, z]).lathe('cloth', k.color, [[0, 0.06 * q], [0.035 * q, 0.05 * q], [0.06 * q, 0.012 * q], [0.055 * q, 0], [0, 0.008 * q]], [x, 0.08 * q, z]); break;
+    case 'shell': for (let i = 0; i < 7; i++) { const a = (i / 6 - 0.5) * 1.9; s.link('stone', i % 2 ? k.color : '#fbe6da', [0, 0.02, 0.07], [Math.sin(a) * 0.12, 0.05, 0.07 - Math.cos(a) * 0.14], 0.009, 0.023, 6); } break;
+    case 'lotus':
+      for (const [x, z, q] of [[0, 0, 1], [0.55, 0.25, 0.75], [-0.4, 0.45, 0.65]]) s.add('cloth', '#3f8f56', new Sculpt().rod('cloth', '#3f8f56', 0.38 * q, 0.4 * q, 0.015, undefined, undefined, 20).build().geometry, [x, 0, z]);
+      for (const [n, tilt, q] of [[9, 1.05, 1], [7, 0.6, 0.9], [5, 0.25, 0.75]]) for (let i = 0; i < n; i++) s.plate('cloth', i % 2 ? k.color : '#fbd0e0', [[0, 0], [0.055 * q, 0.1 * q], [0.035 * q, 0.2 * q], [0, 0.25 * q], [-0.035 * q, 0.2 * q], [-0.055 * q, 0.1 * q]], 0.006, [Math.sin((i / n) * 6.283 + q) * 0.03, 0.03, Math.cos((i / n) * 6.283 + q) * 0.03], [tilt, (i / n) * 6.283 + q, 0], 0.001);
+      s.ball('glow', '#ffd968', 0.03, [0, 0.09, 0]); break;
+    case 'artifact': s.lathe('metal', k.color, [[0.1, 0], [0.12, 0.05], [0.05, 0.1], [0.13, 0.22], [0.11, 0.33], [0.07, 0.36]], [0, -0.02, 0]).ring('glow', '#74e0b4', 0.135, 0.008, [0, 0.21, 0], [Math.PI / 2, 0, 0]).chunk('stone', '#8a8d8e', 0.1, [0.2, 0.02, 0.05]);
   }
+  parts.push(...s.split());
+  return [{ parts, maxDistance: far, shadow: hardShadow(k) }];
 }
 const hardShadow = (k: Kind) => k.stuff === 'stone' || k.id === 'bamboo';

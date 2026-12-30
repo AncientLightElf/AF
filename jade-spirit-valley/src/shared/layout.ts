@@ -83,7 +83,7 @@ export const SUMMIT_TRAIL: Vec3[] = [
 /** The three landmarks. */
 export const GATE = { x: 213, z: 90, y: 13, yaw: -Math.PI / 2 } as const;
 export const SUMMIT = { x: 206, z: -116, y: 46 } as const;
-export const TORTOISE = { x: -200, z: 97, yaw: -2.25 } as const;
+export const TORTOISE = { x: -200, z: 94, yaw: -2.25 } as const;
 
 /** Terraced paddies: rings around a point at the foot of the slope, each a step higher. */
 export const RICE = { x: 120, z: 92, from: 17, ring: 8, rings: 7, rise: 0.8, base: 3.9, start: -1.12, end: -0.22, cell: 17 } as const;
@@ -180,7 +180,9 @@ export const PLACES: readonly Place[] = [
   { id: 'tortoise', name: 'Telaga Kura-kura', about: 'Kura-kura raksasa di antara pilar batu', x: -190, z: 58, arrive: [-184, 29, 2.95], main: true },
   { id: 'gate', name: 'Gerbang Purba', about: 'Reruntuhan kuil dengan portal di tebing', x: 210, z: 90, arrive: [178, 97, -1.35], main: true },
   { id: 'village', name: 'Kampung Terasering', about: 'Sawah bertingkat dan rumah penduduk', x: 152, z: 74, arrive: [112, 64, -2.0], main: true },
-  { id: 'summit', name: 'Puncak Kembar', about: 'Kuil di puncak dengan dua tiang miring', x: 206, z: -116, arrive: [150, -106, -1.25], main: true },
+  { id: 'summit', name: 'Puncak Kembar', about: 'Kuil di puncak dengan dua tiang miring', x: 206, z: -116, arrive: [189, -104, -0.95], main: true },
   { id: 'pavilion', name: 'Paviliun Awan', about: 'Paviliun di atas tebing', x: 64, z: -30, arrive: [79, -15, 0.75] },
   { id: 'falls', name: 'Bukit Air Terjun', about: 'Bukit berlumut di barat danau', x: -84, z: -8, arrive: [-78, 10, 0.4] },
 ];
+/** The foot of the light in the temple gate. */
+export const PORTAL_AT = { x: GATE.x + 1.4, z: GATE.z };

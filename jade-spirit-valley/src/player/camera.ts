@@ -28,6 +28,9 @@ export class ThirdPersonCamera {
 
   constructor(private camera: PerspectiveCamera, private world: CollisionWorld, private sensitivity = 0.0022) {}
 
+  /** Starts afresh at a new place instead of gliding there. */
+  cut(): void { this.started = false; }
+
   update(dt: number, input: InputSource, target: Vector3, speed: number): void {
     const look = input.consumeLook();
     this.yaw -= look.x * this.sensitivity;
