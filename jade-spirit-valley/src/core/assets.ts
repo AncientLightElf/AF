@@ -61,6 +61,7 @@ export async function loadArm(id: HeroId): Promise<Object3D> {
   copy.traverse((o) => { if ((o as Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
   return copy;
 }
+export const assetUrl = (path: string) => BASE + path;
 export const armUrl = (id: string) => `${BASE}portraits/arms/${id}.webp`;
 export const portraitUrl = (id: HeroId, kind: 'face' | 'pose') => `${BASE}portraits/${id}-${kind}.webp`;
 

@@ -1,0 +1,22 @@
+<!doctype html>
+<base href="/" />
+<body style="margin:0"><script type="module">
+  import { AmbientLight, Box3, DirectionalLight, Group, OrthographicCamera, PMREMGenerator, Scene, Vector3, WebGLRenderer } from 'three';
+  import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+  import { ITEMS } from '/src/game/items.ts';
+  import { lootModel } from '/src/game/models.ts';
+  import { PIECES, pieceModel } from '/src/game/pieces.ts';
+  import { ACROSS } from '/src/ui/sprite.ts';
+  const q = new URLSearchParams(location.search), sheet = q.has('sheet'), all = sheet ? [...ITEMS.values(), ...PIECES.values()] : q.get('cat') === 'pieces' ? [...PIECES.values()] : [...ITEMS.values()].filter((i) => q.get('cat')?.split(',').includes(i.category)), n = sheet ? ACROSS : +(q.get('n') ?? 12), size = +(q.get('size') ?? 110);
+  const renderer = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }), scene = new Scene();
+  renderer.setSize(n * size, Math.ceil(all.length / n) * size); if (!sheet) renderer.setClearColor(0x59618c); else document.body.style.background = 'none'; renderer.setScissorTest(true); document.body.append(renderer.domElement);
+  scene.environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture;
+  const sun = new DirectionalLight(0xfff0d8, 2.5); sun.position.set(1, 2, 1.5); scene.add(sun, new AmbientLight(0xffffff, 0.3));
+  all.forEach((it, i) => {
+    const holder = new Group(), m = it.sculpt ? pieceModel(it.id) : lootModel(it); if (it.tool) { m.rotation.y = it.tool.kind === 'shield' ? -1.2 : -Math.PI / 2 + 0.35; holder.rotation.z = -0.7; } else holder.rotation.set(it.sculpt ? 0.4 : 0.6, 0.6, 0); holder.add(m); scene.add(holder);
+    const box = new Box3().setFromObject(holder, true), c = box.getCenter(new Vector3()), h = Math.max(box.max.x - box.min.x, box.max.y - box.min.y) * 0.55;
+    const x = (i % n) * size, y = renderer.domElement.height / renderer.getPixelRatio() - (Math.floor(i / n) + 1) * size; renderer.setViewport(x, y, size, size); renderer.setScissor(x, y, size, size);
+    renderer.render(scene, new OrthographicCamera(c.x - h, c.x + h, c.y + h, c.y - h, -9, 9)); scene.remove(holder);
+  });
+  document.title = 'done';
+</script>
