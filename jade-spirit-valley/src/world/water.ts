@@ -42,7 +42,7 @@ void main() {
   r.y = abs(r.y);
   vec3 skyRef = mix(valleyHaze(r), vec3(0.075, 0.20, 0.42), smoothstep(0.02, 0.62, r.y) * 0.9);
   vec2 muv = vMirror.xy / vMirror.w + slope * vec2(0.022, 0.05) / (1.0 + dist * 0.012);
-  vec3 mirror = mix(skyRef, texture2D(tDiffuse, muv).rgb, uMirror);
+  vec3 mirror = mix(skyRef * vec3(0.60, 0.74, 0.78), texture2D(tDiffuse, muv).rgb, uMirror);
 
   vec3 body = mix(vec3(0.060, 0.170, 0.135), vec3(0.008, 0.062, 0.062), 1.0 - exp(-depth * 0.8));
   float murk = 1.0 - exp(-depth * 0.95);

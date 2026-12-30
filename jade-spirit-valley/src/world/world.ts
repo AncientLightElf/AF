@@ -8,7 +8,7 @@ import type { Quality } from '../core/quality.ts';
 import { CollisionWorld, type Trunk } from '../physics/collision.ts';
 import { SUN, SUN_COLOR } from '../render/atmosphere.ts';
 import { foliageMaterial, rockMaterial, terrainMaterial } from '../render/surface.ts';
-import { BRIDGE, CASCADES, CLIFFS, HIGH_FALLS, PAVILION, PAVILION_TRAIL, SPAWN, zoneAt, type Vec3 } from '../shared/layout.ts';
+import { BRIDGE, CASCADES, CLIFFS, HIGH_FALLS, PAVILION, PAVILION_TRAIL, SPAWN, built, zoneAt, type Vec3 } from '../shared/layout.ts';
 import { fbm2, mulberry32, smoothstep } from '../shared/noise.ts';
 import { Grass } from './grass.ts';
 import { Heightfield } from './heightfield.ts';
@@ -32,16 +32,16 @@ export class World {
   readonly trees: Tree[] = [];
   readonly rocks: Rock[] = [];
   plants!: Vegetation;
-  private assets!: Assets;
+  assets!: Assets;
   private terrain?: Terrain;
   private grass: Grass[] = [];
   private sun = new DirectionalLight(SUN_COLOR, 4.6);
-  private rnd = mulberry32(2024);
+  readonly rnd = mulberry32(2024);
   private cliffs: { mesh: Mesh; position: Vector3 }[] = [];
   private spray: { at: Vector3; size: number }[] = [];
 
   /** Light and sky only, enough for the main screen; `build` adds the valley. */
-  constructor(private quality: Quality, readonly scene: Scene, private renderer: WebGLRenderer, stage: StageTextures) {
+  constructor(readonly quality: Quality, readonly scene: Scene, private renderer: WebGLRenderer, stage: StageTextures) {
     const sky = new Sky(stage.noise);
     scene.environment = sky.environment(renderer);
     scene.environmentIntensity = 0.85;
@@ -117,7 +117,7 @@ export class World {
   }
 
   /** Area-weighted samples on ledges and summits. */
-  private scatterOnMesh(g: BufferGeometry, matrix: Matrix4, amount: number, scale: number): Placement[] {
+  scatterOnMesh(g: BufferGeometry, matrix: Matrix4, amount: number, scale: number, level = 0.62): Placement[] {
     const pos = g.getAttribute('position'), idx = g.index!, a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3();
     const tris: { p: Vector3; sum: number }[] = [];
     let total = 0;
@@ -127,7 +127,7 @@ export class World {
       c.fromBufferAttribute(pos, idx.getX(i + 2)).applyMatrix4(matrix);
       n.crossVectors(b.clone().sub(a), c.clone().sub(a));
       const area = n.length() / 2;
-      if (n.y / (area * 2) < 0.62) continue;
+      if (n.y / (area * 2) < level) continue;
       const p = a.clone().add(b).add(c).divideScalar(3);
       if (p.y < this.ground.height(p.x, p.z) + 1 && Math.abs(p.x) < 380 && Math.abs(p.z) < 380) continue;
       total += area;
@@ -236,7 +236,7 @@ export class World {
     const near = [[0, 0, 55, 190], [-46, -3, 16, 80], [0, -120, 130, 150], [50, 120, 120, 110]];
     for (const [cx, cz, r, count] of near) for (let i = 0; i < count; i++) {
       const a = this.rnd() * 6.28, d = Math.sqrt(this.rnd()) * r, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, shore = this.ground.shore(x, z);
-      if (Math.hypot(x - SPAWN[0], z - SPAWN[2]) < 4 || this.ground.trail(x, z) > 0.05) continue;
+      if (Math.hypot(x - SPAWN[0], z - SPAWN[2]) < 4 || this.ground.trail(x, z) > 0.05 || built(x, z)) continue;
       if (Math.hypot(x - PAVILION.position[0], z - PAVILION.position[2]) < 9) continue;
       const bank = smoothstep(5, 0, Math.abs(shore - 1));
       if (this.rnd() > 0.12 + bank) continue;
@@ -289,7 +289,7 @@ export class World {
       place(groups[kind], x, z, scale, 0.3);
     }
     const inClear = (x: number, z: number, gap: number) =>
-      this.ground.trail(x, z) > 0.02 || Math.hypot(x - px, z - pz) < 10 || Math.hypot(x - SPAWN[0], z - SPAWN[2]) < 11
+      this.ground.trail(x, z) > 0.02 || built(x, z) || Math.hypot(x - px, z - pz) < 10 || Math.hypot(x - SPAWN[0], z - SPAWN[2]) < 11
       || Math.hypot(x - BRIDGE.position[0], z - BRIDGE.position[2]) < 16 || taken.some((t) => (t.x - x) ** 2 + (t.y - z) ** 2 < gap * gap);
     // Young trees around the landing, light enough for bare hands.
     for (let i = 0; i < 260 && broad[0].length + broad[1].length < 46; i++) {
@@ -305,13 +305,15 @@ export class World {
       if (slope < 0.62 || inClear(x, z, away < 120 ? 5 : 3.2)) continue;
       const biome = zoneAt(x, z)?.biome;
       if (biome && (biome !== 'frost' || rnd() > 0.35)) continue;
+      // The village and the shore of the western lake keep their view.
+      if ((Math.hypot(x - 162, z - 88) < 62 || Math.hypot(x + 190, z - 62) < 44) && rnd() > 0.05) continue;
       const pick = rnd();
       if (pick < 0.62 || away > 200) place(groups[Math.floor(rnd() * 4)], x, z, 0.75 + rnd() * 0.6, 0.3);
       else place(broad[Math.floor(rnd() * 2)], x, z, 0.7 + rnd() * 0.55, 0.28);
     }
     for (let i = 0; i < 2600 * density; i++) {
       const a = rnd() * 6.28, d = Math.sqrt(rnd()) * 190, x = Math.cos(a) * d, z = Math.sin(a) * d;
-      if (this.ground.shore(x, z) < 1.2 || zoneAt(x, z) || fbm2(x * 0.05 + 3, z * 0.05, 3) < -0.02 || this.ground.normal(x, z).y < 0.55) continue;
+      if (this.ground.shore(x, z) < 1.2 || zoneAt(x, z) || built(x, z) || fbm2(x * 0.05 + 3, z * 0.05, 3) < -0.02 || this.ground.normal(x, z).y < 0.55) continue;
       if (this.ground.trail(x, z) > 0.02 || Math.hypot(x - px, z - pz) < 7.5 || Math.hypot(x - SPAWN[0], z - SPAWN[2]) < 6) continue;
       shrubs.push({ x, y: this.ground.height(x, z), z, yaw: rnd() * 6.28, scale: 0.55 + rnd() * 0.9, tint: rnd() });
     }

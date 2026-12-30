@@ -61,6 +61,17 @@ export async function loadArm(id: HeroId): Promise<Object3D> {
   copy.traverse((o) => { if ((o as Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
   return copy;
 }
+/** Models that arrive after the valley is open: landmarks and everyone who lives there. */
+const extras = new Map<string, Promise<GLTF>>();
+export function loadModel(path: string): Promise<GLTF> {
+  let file = extras.get(path);
+  if (!file) {
+    file = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${BASE}models/${path}.glb`);
+    extras.set(path, file);
+    file.catch(() => extras.delete(path));
+  }
+  return file;
+}
 export const assetUrl = (path: string) => BASE + path;
 export const armUrl = (id: string) => `${BASE}portraits/arms/${id}.webp`;
 export const portraitUrl = (id: HeroId, kind: 'face' | 'pose') => `${BASE}portraits/${id}-${kind}.webp`;

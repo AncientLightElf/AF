@@ -104,7 +104,7 @@ export function rockMaterial(assets: Assets, moss: number): MeshStandardMaterial
       float wet = 1.0 - smoothstep(0.02, 0.45, vWorld.y + (texture2D(tNoise, vWorld.xz * 0.2).r - 0.5) * 0.3);
       c *= mix(1.0, 0.42, wet);
       gRough = mix(0.93, 0.32, wet);
-      diffuseColor.rgb = c * mix(0.32, 1.08, ao);
+      diffuseColor.rgb = diffuse * c * mix(0.32, 1.08, ao);
     }`));
 }
 
@@ -117,9 +117,9 @@ export function terrainMaterial(assets: Assets): MeshStandardMaterial {
     Object.assign(s.uniforms, {
       tGrass: { value: t.grass }, tGrassN: { value: t.grassN }, tDirt: { value: t.dirt }, tDirtN: { value: t.dirtN },
       tWaterN: { value: t.waterN }, tMask: { value: assets.maskMap }, uWorld: { value: new Vector2(WORLD_SIZE, 1 / WORLD_SIZE) },
-      uVolcano: zone('volcano'), uFrost: zone('frost'), uQuarry: zone('quarry'), uGrotto: zone('grotto'), uRuins: zone('ruins'),
+      uVolcano: zone('volcano'), uFrost: zone('frost'), uQuarry: zone('quarry'), uGrotto: zone('grotto'), uRuins: zone('ruins'), uBeach: { value: new Vector3(-190, 62, 58) },
     });
-    addLayers(s, assets, 'uniform sampler2D tGrass, tGrassN, tDirt, tDirtN, tMask, tWaterN;\nuniform vec2 uWorld;\nuniform float uTime;\nuniform vec3 uVolcano, uFrost, uQuarry, uGrotto, uRuins;\nvec3 gGlow = vec3(0.0);\nfloat zoneAt(vec3 z, vec2 p, float rough) { return smoothstep(0.0, 9.0, z.z - distance(p, z.xy) + (rough - 0.5) * 14.0); }', /* glsl */ `
+    addLayers(s, assets, 'uniform sampler2D tGrass, tGrassN, tDirt, tDirtN, tMask, tWaterN;\nuniform vec2 uWorld;\nuniform float uTime;\nuniform vec3 uVolcano, uFrost, uQuarry, uGrotto, uRuins, uBeach;\nvec3 gGlow = vec3(0.0);\nfloat zoneAt(vec3 z, vec2 p, float rough) { return smoothstep(0.0, 9.0, z.z - distance(p, z.xy) + (rough - 0.5) * 14.0); }', /* glsl */ `
     {
       vec3 n = normalize(vWorldN);
       float dist = distance(vWorld, cameraPosition);
@@ -175,6 +175,8 @@ export function terrainMaterial(assets: Assets): MeshStandardMaterial {
       float shore = 1.0 - smoothstep(0.12, 0.75, vWorld.y + (b - 0.5) * 0.7);
       vec3 pebble = texture2D(tLichen, uv * 0.55).rgb * vec3(0.62, 0.60, 0.52) * (0.55 + luma(texture2D(tRock, uv * 0.9).rgb) * 2.2);
       c = mix(c, pebble, shore);
+      float beach = zoneAt(uBeach, uv, b) * (1.0 - smoothstep(0.75, 1.5, vWorld.y + (b - 0.5) * 0.9));
+      c = mix(c, vec3(0.50, 0.40, 0.255) * (0.72 + 0.5 * luma(texture2D(tDirt, uv * 0.5).rgb) + 0.25 * b), beach * 0.92);
       float wet = 1.0 - smoothstep(-0.02, 0.22, vWorld.y);
       c *= mix(1.0, 0.55, wet);
       gRough = mix(gRough, 0.38, wet * step(0.0, vWorld.y + 0.05));
@@ -193,7 +195,7 @@ export const TRANSLUCENCY = /* glsl */ `
 #if NUM_DIR_LIGHTS > 0
 {
   float through = pow(max(dot(-normalize(vViewPosition), directionalLights[0].direction), 0.0), 3.0);
-  reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 1.0, 0.45) * directionalLights[0].color * (0.05 + 0.17 * through) * THIN;
+  reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 1.0, 0.45) * directionalLights[0].color * (0.05 + 0.07 * through) * THIN;
 }
 #endif`;
 

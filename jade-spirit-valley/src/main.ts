@@ -20,6 +20,7 @@ import { ArmPicker } from './ui/arms.ts';
 import { HeroPicker } from './ui/heroes.ts';
 import { Turntable } from './ui/turntable.ts';
 import { Voice, type Line } from './ui/voice.ts';
+import { Landmarks } from './world/landmarks.ts';
 import { World } from './world/world.ts';
 import '@fontsource-variable/plus-jakarta-sans/wght.css';
 
@@ -109,6 +110,7 @@ async function start(): Promise<void> {
     key.intensity = 0.35 + 3.4 * studio;
     rim.intensity = 1.2 * studio;
     world.update(camera, rig.forward, player.position);
+    landmarks?.update();
     pipeline.render(scene, camera, dt);
   };
   const refit = () => { fit(pacer.scale); pipeline.resize(); stale = true; };
@@ -211,6 +213,7 @@ async function start(): Promise<void> {
   };
 
   // The valley follows once the hero stands; entering early waits inside the button.
+  let landmarks: Landmarks | null = null;
   let ready = false, waiting = false, failed = false;
   const label = enter.querySelector('span')!, progress = (ratio: number) => { enter.style.setProperty('--done', String(ratio)); if (waiting) label.textContent = `Menyiapkan ${Math.round(ratio * 100)}%`; };
   const go = async () => {
@@ -238,6 +241,9 @@ async function start(): Promise<void> {
       enter.classList.add('done');
       label.textContent = 'Jelajahi';
       if (waiting) void go();
+      // The far places fill in while the first steps are taken.
+      landmarks = new Landmarks(world);
+      await landmarks.build(breathe).catch((error: unknown) => console.error(error));
     } catch (error) {
       console.error(error);
       failed = true;

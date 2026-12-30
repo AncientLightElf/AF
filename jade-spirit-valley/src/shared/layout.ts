@@ -24,6 +24,8 @@ export const RIVER_HALF_WIDTH = 7.5;
 /** Overlapping ellipses: x, z, radius x, radius z. */
 export const LAKE: readonly (readonly [number, number, number, number])[] = [
   [0, 0, 32, 22], [14, 15, 24, 15], [-14, 8, 18, 17], [10, -16, 20, 14],
+  // The tortoise's lake, west.
+  [-192, 62, 34, 25], [-208, 80, 20, 17], [-174, 50, 17, 13],
 ];
 
 /** Stepped streams: x, y, z of the water surface. */
@@ -67,6 +69,46 @@ export const VALLEY_TRAIL: Vec3[] = [
 export const WEST_TRAIL: Vec3[] = [
   [6, 1.6, 52], [-14, 1.8, 46], [-34, 2.8, 34], [-52, 6, 28], [-68, 10.5, 22], [-78, 14.3, 10],
 ];
+/** From the bridge across the meadow, past the rice terraces, up to the temple gate. */
+export const VILLAGE_TRAIL: Vec3[] = [
+  [73, 2, 27], [90, 2.3, 33], [106, 2.8, 48], [114, 3.4, 72], [126, 3.9, 93], [145, 4.9, 100], [165, 6.8, 99], [184, 8.9, 95], [196, 11.2, 93], [203, 12.9, 91],
+];
+export const LAKE_TRAIL: Vec3[] = [
+  [-14, 1.8, 46], [-36, 2.6, 61], [-62, 3.2, 72], [-92, 3.4, 71], [-120, 2.8, 64], [-140, 1.9, 56], [-150, 1.5, 40], [-166, 1.4, 27], [-182, 1.2, 27],
+];
+export const SUMMIT_TRAIL: Vec3[] = [
+  [48, 3.2, -110], [78, 4.6, -120], [110, 9, -127], [138, 14.5, -118], [158, 20.5, -98], [180, 27, -80], [206, 33, -76], [232, 38.5, -92], [237, 42.5, -116], [225, 45.5, -131], [208, 46, -127],
+];
+
+/** The three landmarks. */
+export const GATE = { x: 213, z: 90, y: 13, yaw: -Math.PI / 2 } as const;
+export const SUMMIT = { x: 206, z: -116, y: 46 } as const;
+export const TORTOISE = { x: -200, z: 97, yaw: -2.25 } as const;
+
+/** Terraced paddies: rings around a point at the foot of the slope, each a step higher. */
+export const RICE = { x: 120, z: 92, from: 17, ring: 8, rings: 7, rise: 0.8, base: 3.9, start: -1.12, end: -0.22, cell: 17 } as const;
+const wave = (x: number, z: number) => Math.sin(x * 0.085 + z * 0.041) * 1.3 + Math.sin(z * 0.13 - x * 0.05) * 0.9;
+/** The paddy a spot lies in: level of its bed and metres to its bank. */
+export function paddy(x: number, z: number): { level: number; y: number; edge: number } | null {
+  const dx = x - RICE.x, dz = z - RICE.z, r = Math.hypot(dx, dz) + wave(x, z), angle = Math.atan2(dz, dx), k = (r - RICE.from) / RICE.ring, level = Math.floor(k);
+  if (k < 0 || k >= RICE.rings || angle < RICE.start || angle > RICE.end) return null;
+  const middle = RICE.from + (level + 0.5) * RICE.ring, along = (angle - RICE.start) * middle + level * 6.5, part = along / RICE.cell, cut = Math.abs(part - Math.round(part)) * RICE.cell;
+  return { level, y: RICE.base + level * RICE.rise, edge: Math.min((k - level) * RICE.ring, (level + 1 - k) * RICE.ring, cut, (angle - RICE.start) * r, (RICE.end - angle) * r) };
+}
+
+/** Village buildings: kind in the model file, spot, ground level, turn and size. */
+export interface House { kind: 'hall' | 'hallS' | 'pagoda' | 'pagodaS' | 'pavilion' | 'gate'; x: number; z: number; y: number; yaw: number; scale: number; /** Colours of the village instead of temple red. */ plain?: boolean }
+export const HOUSES: readonly House[] = [
+  { kind: 'hallS', x: 138, z: 117, y: 5.3, yaw: 2.95, scale: 0.6, plain: true }, { kind: 'hallS', x: 156, z: 121, y: 6.8, yaw: 3.3, scale: 0.64, plain: true }, { kind: 'hallS', x: 175, z: 117, y: 8.2, yaw: 3.0, scale: 0.6, plain: true },
+  { kind: 'hallS', x: 146, z: 137, y: 7.4, yaw: 2.3, scale: 0.58, plain: true }, { kind: 'hall', x: 168, z: 142, y: 9.1, yaw: 3.25, scale: 0.56, plain: true }, { kind: 'hallS', x: 192, z: 60, y: 10.9, yaw: 1.2 + Math.PI, scale: 0.6, plain: true },
+  { kind: 'pagodaS', x: 194, z: 126, y: 11.6, yaw: 2.6, scale: 0.72 }, { kind: 'pagodaS', x: 176, z: 28, y: 12.2, yaw: 0.6 + Math.PI, scale: 0.62 }, { kind: 'gate', x: 118.5, z: 81, y: 3.7, yaw: 0.48, scale: 0.62 },
+];
+/** Height of the village slope: level with the paddies, then steeper up to the gate. */
+export function slope(x: number, z: number): number { const r = Math.hypot(x - RICE.x, z - RICE.z), up = Math.min(1, Math.max(0, (r - 70) / 18)); return RICE.base + 0.1 * Math.min(56, Math.max(0, r - RICE.from)) + 3.7 * up * up * (3 - 2 * up); }
+
+/** Spots that wild plants and loose rocks leave free. */
+export const built = (x: number, z: number): boolean =>
+  !!paddy(x, z) || HOUSES.some((h) => Math.hypot(x - h.x, z - h.z) < 13 * h.scale + 4) || Math.hypot(x - GATE.x + 10, z - GATE.z) < 19 || Math.hypot(x - SUMMIT.x, z - SUMMIT.z) < 15 || Math.hypot(x - TORTOISE.x, z - TORTOISE.z) < 15;
 
 export interface CliffPlacement {
   asset: 'mesa_a' | 'mesa_b' | 'pillar_a' | 'float_a' | 'float_b' | 'crag_a' | 'crag_b';
@@ -84,8 +126,8 @@ export const CLIFFS: CliffPlacement[] = [
   { asset: 'mesa_b', position: [-262, 0, -190], yaw: 1.9, scale: [0.8, 0.72, 0.8] },
   { asset: 'pillar_a', position: [150, 0, -400], yaw: 0.7, scale: [0.8, 0.62, 0.8] },
   { asset: 'pillar_a', position: [-250, 6, -330], yaw: 2.3, scale: [1, 0.9, 1] },
-  { asset: 'mesa_a', position: [-262, 4, 40], yaw: 1.6, scale: [0.7, 0.6, 0.7] },
-  { asset: 'mesa_a', position: [270, 4, 30], yaw: -1.4, scale: [0.7, 0.6, 0.7] },
+  { asset: 'mesa_a', position: [-410, -6, 60], yaw: 1.6, scale: [0.8, 0.62, 0.8] },
+  { asset: 'mesa_a', position: [400, -6, 40], yaw: -1.4, scale: [0.8, 0.62, 0.8] },
   { asset: 'mesa_b', position: [-130, 0, 320], yaw: 3.0, scale: 0.65 },
   { asset: 'mesa_b', position: [250, 0, 270], yaw: 2.2, scale: 0.65 },
   // Hazy backdrop layers.
@@ -130,3 +172,15 @@ export const ZONES: readonly Zone[] = [
 /** 1 in the heart of a zone, 0 outside. */
 export const within = (zone: Zone, x: number, z: number) => Math.min(1, Math.max(0, (zone.r - Math.hypot(x - zone.x, z - zone.z)) / 9));
 export const zoneAt = (x: number, z: number): Zone | undefined => ZONES.find((zone) => within(zone, x, z) > 0.2);
+
+/** Places on the map: where they are drawn and where a traveller arrives, with the way to face. */
+export interface Place { id: string; name: string; about: string; x: number; z: number; arrive: readonly [x: number, z: number, yaw: number]; main?: boolean }
+export const PLACES: readonly Place[] = [
+  { id: 'camp', name: 'Danau Giok', about: 'Tempat awal di tepi danau', x: 4, z: 40, arrive: [4, 47, 0.02], main: true },
+  { id: 'tortoise', name: 'Telaga Kura-kura', about: 'Kura-kura raksasa di antara pilar batu', x: -190, z: 58, arrive: [-184, 29, 2.95], main: true },
+  { id: 'gate', name: 'Gerbang Purba', about: 'Reruntuhan kuil dengan portal di tebing', x: 210, z: 90, arrive: [178, 97, -1.35], main: true },
+  { id: 'village', name: 'Kampung Terasering', about: 'Sawah bertingkat dan rumah penduduk', x: 152, z: 74, arrive: [112, 64, -2.0], main: true },
+  { id: 'summit', name: 'Puncak Kembar', about: 'Kuil di puncak dengan dua tiang miring', x: 206, z: -116, arrive: [150, -106, -1.25], main: true },
+  { id: 'pavilion', name: 'Paviliun Awan', about: 'Paviliun di atas tebing', x: 64, z: -30, arrive: [79, -15, 0.75] },
+  { id: 'falls', name: 'Bukit Air Terjun', about: 'Bukit berlumut di barat danau', x: -84, z: -8, arrive: [-78, 10, 0.4] },
+];

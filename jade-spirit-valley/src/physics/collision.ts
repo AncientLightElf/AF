@@ -11,10 +11,10 @@ interface Placed extends Block { inverse: Quaternion; reach: number }
 const HASH = 8;
 const local = new Vector3(), low = new Vector3(), high = new Vector3(), on = new Vector3(), near = new Vector3(), spot = new Vector3(), heading = new Vector3();
 
-/** Static world as heightfield and one merged triangle BVH, plus cylinders and boxes that can change, both in a spatial hash. */
+/** Static world as heightfield and merged triangle BVHs, plus cylinders and boxes that can change, both in a spatial hash. */
 export class CollisionWorld {
   private pieces: BufferGeometry[] = [];
-  private bvh: MeshBVH | null = null;
+  private solids: MeshBVH[] = [];
   private trunks = new Map<string, Trunk[]>();
   private blocks = new Map<string, Placed[]>();
   private box = new Box3();
@@ -41,8 +41,9 @@ export class CollisionWorld {
   }
   removeBlock(block: Block): void { drop(this.blocks, block.center.x, block.center.z, block as Placed); }
 
+  /** Makes the meshes added since the last call solid. */
   build(): void {
-    if (this.pieces.length) this.bvh = new MeshBVH(mergeGeometries(this.pieces));
+    if (this.pieces.length) this.solids.push(new MeshBVH(mergeGeometries(this.pieces)));
     this.pieces = [];
   }
 
@@ -55,7 +56,7 @@ export class CollisionWorld {
     segment.end.set(position.x, position.y + height - radius, position.z);
     box.setFromPoints([segment.start, segment.end]).expandByScalar(radius);
 
-    this.bvh?.shapecast({
+    for (const solid of this.solids) solid.shapecast({
       intersectsBounds: (b) => b.intersectsBox(box),
       intersectsTriangle: (tri) => {
         const d = tri.closestPointToSegment(segment, onTriangle, onSegment);
@@ -117,8 +118,11 @@ export class CollisionWorld {
   floorBelow(origin: Vector3, reach: number, minNormalY: number): number | null {
     this.ray.origin.copy(origin);
     this.ray.direction.set(0, -1, 0);
-    const hit = this.bvh?.raycastFirst(this.ray, DoubleSide);
-    let best = hit && hit.distance <= reach && Math.abs(hit.face!.normal.y) >= minNormalY ? hit.point.y : null;
+    let best: number | null = null;
+    for (const solid of this.solids) {
+      const hit = solid.raycastFirst(this.ray, DoubleSide);
+      if (hit && hit.distance <= reach && Math.abs(hit.face!.normal.y) >= minNormalY && (best === null || hit.point.y > best)) best = hit.point.y;
+    }
     each(this.blocks, origin.x, origin.z, (b) => {
       const d = enter(b, origin, this.ray.direction);
       if (d !== null && d <= reach && spot.set(0, 1, 0).applyQuaternion(b.turn).y >= minNormalY && (best === null || origin.y - d > best)) best = origin.y - d;
@@ -130,7 +134,8 @@ export class CollisionWorld {
   clearance(origin: Vector3, direction: Vector3, max: number): number {
     this.ray.origin.copy(origin);
     this.ray.direction.copy(direction);
-    let free = Math.min(max, this.bvh?.raycastFirst(this.ray, DoubleSide)?.distance ?? max);
+    let free = max;
+    for (const solid of this.solids) free = Math.min(free, solid.raycastFirst(this.ray, DoubleSide)?.distance ?? max);
     each(this.blocks, origin.x, origin.z, (b) => { const d = enter(b, origin, direction); if (d !== null && d < free) free = d; });
     for (let t = 0.4; t < free; t += 0.35) {
       if (origin.y + direction.y * t < this.ground.height(origin.x + direction.x * t, origin.z + direction.z * t) + 0.25) { free = t - 0.2; break; }
